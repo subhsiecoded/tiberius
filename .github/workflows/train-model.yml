@@ -1,0 +1,71 @@
+name: Train market model
+
+# Recursive training: every run starts from the model already committed in
+# backend/models/ and learns only the trading days it hasn't seen, across every
+# NSE equity. It also refreshes models/market_snapshot.json (whole-market
+# returns, volatility, trend, size) that Tiberius AI uses for market scans.
+# The updated files are committed back, so the next deploy ships the smarter
+# model. Needs the AI_MODEL_KEY repository secret (same value as production).
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Only the first N symbols (0 = whole market)"
+        default: "0"
+      fresh:
+        description: "Start from scratch instead of continuing the existing model"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 22 * * 0"   # Sundays 22:17 UTC (Monday 03:47 IST), after the week's data settles
+
+permissions:
+  contents: write
+
+concurrency:
+  group: train-market-model
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Train (continues from the committed model)
+        env:
+          # Must match AI_MODEL_KEY (or APP_SECRET_KEY) on your production backend.
+          AI_MODEL_KEY: ${{ secrets.AI_MODEL_KEY }}
+          APP_SECRET_KEY: ${{ secrets.AI_MODEL_KEY }}
+        run: >
+          python -m app.training.train_market
+          --limit "${{ github.event.inputs.limit || '0' }}"
+          ${{ github.event.inputs.fresh == 'true' && '--fresh' || '' }}
+      - name: Commit the updated model and market snapshot
+        working-directory: .
+        run: |
+          git config user.name "tiberius-training-bot"
+          git config user.email "tiberius-training-bot@users.noreply.github.com"
+          git add backend/models/tiberius_market_model.json backend/models/market_snapshot.json
+          if git diff --cached --quiet; then
+            echo "Model unchanged."
+          else
+            git commit -m "Retrain market model ($(date -u +%Y-%m-%d))"
+            git push
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tiberius-market-model
+          path: |
+            backend/models/tiberius_market_model.json
+            backend/models/market_snapshot.json
+          retention-days: 30

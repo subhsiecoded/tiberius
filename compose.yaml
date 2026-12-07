@@ -1,0 +1,34 @@
+services:
+  backend:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    ports:
+      - "8000:8000"   # the browser opens the live-tick WebSocket here directly
+    volumes:
+      - tiberius-ai:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    env_file:
+      - ./web/.env.local
+    environment:
+      MARKET_TERMINAL_API_BASE_URL: http://backend:8000
+    ports:
+      - "3000:3000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  tiberius-ai:
