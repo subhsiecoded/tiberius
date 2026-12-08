@@ -7,13 +7,6 @@ REST_INTEREST_TTL_SECONDS = 60
 
 
 class WatchRegistry:
-    """Tracks which symbols are worth actively polling/streaming right now:
-    anything a connected WS client has subscribed to, plus anything fetched
-    via the REST quote endpoint in the last minute (so a one-off lookup
-    still gets fresh follow-up polls for a little while without requiring
-    a live socket). Single-process, in-memory - fine for this build's scale;
-    a multi-process deployment would move this to a Redis set instead.
-    """
 
     def __init__(self) -> None:
         self._ws_refcounts: dict[str, int] = {}
@@ -46,6 +39,4 @@ class WatchRegistry:
         return set(self._ws_refcounts) | set(self._rest_interest)
 
 
-# One registry per process, shared by the gateway, the market router, and
-# the background poller/overlay tasks started in main.py's lifespan.
 registry = WatchRegistry()

@@ -1,5 +1,3 @@
-"""The market board: assembled from live ticks when streaming, Yahoo otherwise."""
-
 import asyncio
 import time
 
@@ -49,21 +47,21 @@ def test_board_falls_back_to_yahoo_and_groups_the_heatmap(monkeypatch):
     upstox_feed.state.subscribed = {}
     board = asyncio.run(market_board.build_board())
     assert [r["label"] for r in board["headline"]][:2] == ["Nifty 50", "Sensex"]
-    assert [r["label"] for r in board["sectors"]] == ["IT", "Metal"]                 # strongest first
+    assert [r["label"] for r in board["sectors"]] == ["IT", "Metal"]
     assert sum(len(g["tiles"]) for g in board["heatmap"]) == len(members)
     breadth = board["breadth"]["nifty50"]
     assert breadth["advancers"] + breadth["decliners"] + breadth["unchanged"] == len(members)
     assert board["movers"]["gainers"][0]["change_pct"] == 3 and board["movers"]["losers"][0]["change_pct"] == -3
-    assert board["feed"]["provider"] == "yahoo" and "15 minutes" in board["feed"]["note"]
+    assert board["feed"]["provider"] == "market" and "15 minutes" in board["feed"]["note"]
     assert calls["n"] == 1
-    asyncio.run(market_board.build_board())                                          # served from cache
+    asyncio.run(market_board.build_board())
     assert calls["n"] == 1
 
 
 def test_board_prefers_live_exchange_ticks(monkeypatch):
     _reset(monkeypatch, {})
     upstox_feed.latest.clear()
-    upstox_feed.latest["^NSEI"] = _quote("^NSEI", 25123.45, 0.9, feed="upstox")
+    upstox_feed.latest["^NSEI"] = _quote("^NSEI", 25123.45, 0.9, feed="exchange")
     upstox_feed.state.connected = True
     upstox_feed.state.subscribed = {"^NSEI": "NSE_INDEX|Nifty 50"}
     upstox_feed.state.segment_status = {"NSE_EQ": "NORMAL_OPEN"}
@@ -76,7 +74,7 @@ def test_board_prefers_live_exchange_ticks(monkeypatch):
     nifty = board["headline"][0]
     assert nifty["ltp"] == 25123.45 and nifty["live"] is True
     assert board["market_status"] == {"label": "Open", "open": True, "source": "exchange"}
-    assert board["feed"]["provider"] == "upstox" and board["feed"]["connected"]
+    assert board["feed"]["provider"] == "exchange" and board["feed"]["connected"]
 
 
 def test_market_status_from_the_clock():
@@ -111,7 +109,7 @@ def test_reads_nse_official_constituent_list(monkeypatch):
     market_board._constituents.update(rows=None, at=0.0, source="fallback")
     asyncio.run(market_board.refresh_constituents(Client()))
     rows = market_board.constituents()
-    assert market_board._constituents["source"] == "NSE" and len(rows) == 49          # M&M can't be a ticker here
+    assert market_board._constituents["source"] == "NSE" and len(rows) == 49
     assert rows[0] == {"symbol": "SYM0.NS", "name": "Company 0 Ltd.", "industry": "Industry 0"}
     assert rows[-1]["symbol"] == "BAJAJ-AUTO.NS"
     market_board._constituents.update(rows=None, at=0.0, source="fallback")

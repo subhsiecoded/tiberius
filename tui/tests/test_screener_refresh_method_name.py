@@ -1,4 +1,3 @@
-"""Regression test: don't override Textual Widget.refresh()."""
 import ast
 from pathlib import Path
 import unittest
@@ -21,7 +20,6 @@ class ScreenerRefreshMethodNameTest(unittest.TestCase):
         self.assertNotIn("refresh", methods)
         self.assertIn("refresh_data", methods)
 
-        # All internal refresh work must route through refresh_data.
         calls = [
             node.func.attr
             for node in ast.walk(screen)

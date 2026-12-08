@@ -10,17 +10,10 @@ STALE_AFTER_SECONDS = 10
 
 
 def publish_quote(quote: dict, ttl_seconds: int = 5) -> None:
-    """The single place a live price enters the system - used by the
-    Yahoo poller, the optional Finnhub overlay, and an on-demand REST
-    fallback fetch, so every caller gets identical caching/pub-sub/
-    staleness behaviour regardless of where the price actually came from.
-    """
     symbol = quote["symbol"]
-    payload = json.dumps(quote)
+    payload = json.dumps({k: v for k, v in quote.items() if k != "instrument_key"})
     store.set(QUOTE_KEY.format(symbol=symbol), payload, ttl_seconds)
     broker.publish(f"ticks:{symbol}", payload)
-    # Heartbeat TTL is generous (6x the stale threshold) - it just needs to
-    # outlive the gap between ticks, not match the quote's own freshness.
     store.set(HEARTBEAT_KEY.format(symbol=symbol), time.time(), STALE_AFTER_SECONDS * 6)
 
 

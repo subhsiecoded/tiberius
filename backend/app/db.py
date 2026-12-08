@@ -1,8 +1,3 @@
-# Currently unused by the live request path - market.py fetches candles
-# directly from the provider now (see its docstring) rather than from a
-# pre-seeded local table. Kept as a building block for later: e.g. a worker
-# that persists your own OHLCV history, or a re-added broker integration.
-
 import asyncpg
 from fastapi import Depends
 

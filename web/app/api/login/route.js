@@ -9,7 +9,6 @@ const MAX_BODY_BYTES = 2048;
 const NO_STORE = { "Cache-Control": "no-store" };
 
 function audit(event, key) {
-    // Structured, secret-free log line for the hosting platform's log sink.
     console.info(JSON.stringify({ event, client: key, ts: new Date().toISOString() }));
 }
 

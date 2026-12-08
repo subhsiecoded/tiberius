@@ -1,9 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-// ── Minimal, safe Markdown → React renderer ──────────────────────────────
-// Builds React elements only (never innerHTML), so model output can't inject
-// markup or script. Links are limited to http(s) and open in a new tab.
 
 const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:https?:\/\/)[^)\s]+\)|(?<![\w*])\*[^*\n]+\*(?!\w)|(?<![\w_])_[^_\n]+_(?!\w))/g;
 
@@ -95,7 +92,6 @@ export function Markdown({ text }) {
     return <div className="md">{blocks}</div>;
 }
 
-// ── Chat overlay ─────────────────────────────────────────────────────────
 
 export const PRESETS = [
     "Why is the market moving today?",

@@ -1,10 +1,3 @@
-"""In-process publish/subscribe, replacing Redis pub/sub. Each WS
-connection owns ONE asyncio.Queue and subscribes it to however many
-symbol channels it wants; publishing a tick just fans it out to every
-queue currently subscribed to that channel. Correct for exactly the same
-reason memory_store.py is: everything lives in one process.
-"""
-
 import asyncio
 from collections import defaultdict
 
@@ -36,6 +29,4 @@ class PubSub:
             queue.put_nowait(message)
 
 
-# One broker per process, shared by cache.py (publisher) and the WS
-# gateway (subscriber).
 broker = PubSub()

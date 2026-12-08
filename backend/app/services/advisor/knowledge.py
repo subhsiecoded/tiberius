@@ -1,12 +1,3 @@
-"""Tiberius AI's built-in market knowledge base - concise, India-first
-explanations of how markets, instruments, analysis and personal investing
-work. Matched by keywords; used directly by the built-in engine and offered
-as a tool to the connected language model.
-
-Deliberately avoids numbers that change with each budget or circular (tax
-rates, contribution limits); it says where to check instead.
-"""
-
 from __future__ import annotations
 
 import re
@@ -256,7 +247,6 @@ TOPICS: dict[str, dict] = {
 
 
 def match(text: str) -> tuple[str, dict] | None:
-    """Best topic for a question, by longest keyword hit (ties: most hits)."""
     low = " " + re.sub(r"\s+", " ", (text or "").lower()) + " "
     best: tuple[int, int, str] | None = None
     for name, topic in TOPICS.items():
@@ -269,7 +259,6 @@ def match(text: str) -> tuple[str, dict] | None:
 
 
 def search(text: str, limit: int = 3) -> list[dict]:
-    """All matching topics, best first - used by the language-model tool."""
     low = " " + re.sub(r"\s+", " ", (text or "").lower()) + " "
     scored = []
     for name, topic in TOPICS.items():

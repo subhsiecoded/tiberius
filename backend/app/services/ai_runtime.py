@@ -1,8 +1,3 @@
-"""Process-wide runtime for the quant agent, shared by the `/api/ai/suggest`
-endpoint and Tiberius AI's `run_quant_model` tool - one learner, one
-lock, one signed model file, however it is reached.
-"""
-
 import asyncio
 import json
 import logging
@@ -19,13 +14,12 @@ from app.services.symbols import normalize_symbol
 
 logger = logging.getLogger("tiberius.ai")
 
-HISTORY_TTL_SECONDS = 60 * 60   # daily bars - an hour-old copy is fine
-FETCH_CONCURRENCY = 4           # stay polite to the upstream provider
+HISTORY_TTL_SECONDS = 60 * 60
+FETCH_CONCURRENCY = 4
 INDIA_UNIVERSE_SIZE = 30
 
 
 class QuantError(Exception):
-    """A user-facing problem (bad input, provider down) with an HTTP status."""
 
     def __init__(self, status_code: int, detail: str):
         super().__init__(detail)
@@ -33,8 +27,6 @@ class QuantError(Exception):
         self.detail = detail
 
 
-# Learning is single-writer; the number crunching runs in a worker thread so
-# the event loop (and with it the live tick stream) never stalls.
 _lock = asyncio.Lock()
 _state: ai_advisor.AgentState | None = None
 _store: ai_advisor.ModelStore | None = None
@@ -53,7 +45,6 @@ def get_store() -> ai_advisor.ModelStore:
 
 
 def _load_state() -> ai_advisor.AgentState:
-    """Runtime model if present, else the shipped full-market base model."""
     state = get_store().load()
     base_path = get_settings().ai_base_model_path
     if ai_advisor.is_empty(state) and base_path:
@@ -141,10 +132,6 @@ async def run_quant(
     top: int = 5,
     ensemble: bool = True,
 ) -> dict:
-    """Learn (walk-forward, delayed rewards) and suggest. With `ensemble`,
-    all three horizon agents learn and vote, and the result carries a
-    per-symbol conviction view alongside the requested horizon's plan.
-    """
     if horizon not in ai_advisor.ALLOWED_HORIZONS:
         raise QuantError(422, f"horizon must be one of {list(ai_advisor.ALLOWED_HORIZONS)}")
     if risk not in ai_advisor.RISK_PROFILES:
@@ -205,15 +192,10 @@ async def status() -> dict:
     }
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Recursive learning while the backend runs
-# ──────────────────────────────────────────────────────────────────────────
-
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def seconds_until_next_close(now: datetime | None = None, hour: int = 16, minute: int = 45) -> float:
-    """Seconds until the next weekday 16:45 IST - after NSE's close, once prices have settled."""
     now = (now or datetime.now(IST)).astimezone(IST)
     target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if target <= now:
@@ -224,14 +206,11 @@ def seconds_until_next_close(now: datetime | None = None, hour: int = 16, minute
 
 
 async def nightly_learning_loop(symbols: list[str]) -> None:
-    """Every weekday after the close, the quant agents learn the new day across the
-    most-followed NSE stocks and the model is saved - so the live model keeps
-    improving on top of the shipped full-market base model."""
     while True:
         await asyncio.sleep(seconds_until_next_close())
         try:
             result = await run_quant(symbols, universe="custom", horizon=10, risk="medium", top=5, ensemble=True)
             logger.info(json.dumps({"event": "ai_nightly_learning", "learned": result.get("learning", {}).get(
                 "samples_learned_this_run"), "symbols": len(symbols)}))
-        except Exception as exc:  # noqa: BLE001 - try again tomorrow, never crash the server
+        except Exception as exc:
             logger.warning(json.dumps({"event": "ai_nightly_learning_failed", "error": type(exc).__name__}))

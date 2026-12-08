@@ -1,11 +1,3 @@
-"""Pure, dependency-free technical indicator math. Deliberately has no
-knowledge of HTTP, Redis, or the provider clients - it takes a list of
-closing prices and returns numbers, which makes it trivial to unit test
-against hand-computed values (see the __main__ self-check below) instead
-of trusting a library's output blindly.
-"""
-
-
 def sma(closes: list[float], period: int) -> float | None:
     if len(closes) < period:
         return None
@@ -13,9 +5,6 @@ def sma(closes: list[float], period: int) -> float | None:
 
 
 def ema_series(closes: list[float], period: int) -> list[float]:
-    """Full EMA series (not just the latest value) - RSI's smoothing needs
-    the running series, not a one-shot number.
-    """
     if not closes:
         return []
     k = 2 / (period + 1)
@@ -32,9 +21,6 @@ def ema(closes: list[float], period: int) -> float | None:
 
 
 def rsi(closes: list[float], period: int = 14) -> float | None:
-    """Wilder's RSI. Needs at least period+1 closes to produce the first
-    smoothed value.
-    """
     if len(closes) < period + 1:
         return None
 
@@ -68,14 +54,6 @@ def compute_all(closes: list[float]) -> dict:
 
 
 if __name__ == "__main__":
-    # Self-check against Wilder's own worked example (New Concepts in
-    # Technical Trading Systems). The commonly-cited RSI≈70.5 is the FIRST
-    # value the series produces - i.e. computed from the first 15 closes
-    # (14 deltas), the exact point period=14 needs for its first reading -
-    # not from the full 20-close series, which applies 5 further smoothing
-    # steps and legitimately lands somewhere else. Checking against the
-    # wrong window here would have passed a subtly wrong formula; this
-    # caught that the first version of this check was itself miscalibrated.
     sample = [
         44.34, 44.09, 44.15, 43.61, 44.33, 44.83, 45.10, 45.42, 45.84, 46.08,
         45.89, 46.03, 45.61, 46.28, 46.28, 46.00, 46.03, 46.41, 46.22, 45.64,

@@ -1,13 +1,4 @@
-"""Evaluation set for Tiberius AI's question understanding.
-
-Each case is (question, expected intent, expected slots). Slots are checked
-only when given. Questions are written the way people actually type them -
-lower case, missing punctuation, Hinglish shorthand, typos - because that is
-what the parser has to cope with.
-"""
-
 CASES = [
-    # ── "what should I buy" in its many forms → pick ────────────────────────
     ("tell me what to invest in based on 1 year of the stocks in indian stock market?", "pick", {"lookback_years": 1, "scope": "market"}),
     ("what should i invest in right now", "pick", {}),
     ("what stocks should I buy", "pick", {}),
@@ -43,7 +34,6 @@ CASES = [
     ("what shud i invest in", "pick", {}),
     ("best stoks to by", "pick", {}),
 
-    # ── one company → analyze ──────────────────────────────────────────────
     ("should i buy reliance", "analyze", {"symbols": ["RELIANCE.NS"]}),
     ("Should I buy Reliance?", "analyze", {"symbols": ["RELIANCE.NS"]}),
     ("is tcs a good stock to hold", "analyze", {"symbols": ["TCS.NS"]}),
@@ -60,7 +50,6 @@ CASES = [
     ("hold or exit icici bank?", "analyze", {"symbols": ["ICICIBANK.NS"]}),
     ("is asian paints overvalued", "analyze", {}),
 
-    # ── two or more companies → compare ────────────────────────────────────
     ("tcs vs infosys", "compare", {"symbols": ["TCS.NS", "INFY.NS"]}),
     ("Compare HDFC Bank, ICICI Bank and SBI", "compare", {}),
     ("which is better reliance or tcs", "compare", {"symbols": ["RELIANCE.NS", "TCS.NS"]}),
@@ -68,7 +57,6 @@ CASES = [
     ("hdfc bank versus kotak bank", "compare", {}),
     ("compare itc and hul over 1 year", "compare", {"lookback_years": 1}),
 
-    # ── money + horizon → plan ─────────────────────────────────────────────
     ("I have ₹2 lakh for 3 years, moderate risk - how should I invest?", "plan", {"amount": 200000, "horizon_years": 3, "risk": "medium"}),
     ("i have 5 lakh what should i do with it", "plan", {"amount": 500000}),
     ("how to invest 50000 rupees", "plan", {"amount": 50000}),
@@ -81,7 +69,6 @@ CASES = [
     ("diversify my portfolio", "plan", {}),
     ("where to invest 25000 for 1 year safely", "plan", {"amount": 25000, "horizon_years": 1, "risk": "low"}),
 
-    # ── arithmetic → calc ──────────────────────────────────────────────────
     ("₹10k a month for 20 years at 12%", "calc", {"monthly": 10000, "horizon_years": 20}),
     ("how much will 1 lakh become in 10 years at 12 percent", "calc", {"amount": 100000, "horizon_years": 10}),
     ("how much sip to reach 1 crore in 15 years", "calc", {"horizon_years": 15}),
@@ -89,7 +76,6 @@ CASES = [
     ("₹10k a month for 20 years - what will it become?", "calc", {"monthly": 10000, "horizon_years": 20}),
     ("if i invest 2 lakh for 5 years at 10% what will i get", "calc", {"amount": 200000, "horizon_years": 5}),
 
-    # ── definitions → learn ────────────────────────────────────────────────
     ("what is a stock", "learn", {}),
     ("what is an SIP?", "learn", {}),
     ("What is an IPO?", "learn", {}),
@@ -107,7 +93,6 @@ CASES = [
     ("explain SIP vs lump sum", "learn", {}),
     ("What is CAGR?", "learn", {}),
 
-    # ── today's moves → movers ─────────────────────────────────────────────
     ("top gainers today", "movers", {}),
     ("Top gainers today", "movers", {}),
     ("biggest losers today", "movers", {"direction": "losers"}),
@@ -115,7 +100,6 @@ CASES = [
     ("what's moving in the market right now", "movers", {}),
     ("top movers on nse today", "movers", {}),
 
-    # ── market overview → briefing ─────────────────────────────────────────
     ("how is the market today", "briefing", {}),
     ("Today's briefing", "briefing", {}),
     ("give me a market summary", "briefing", {}),
@@ -123,21 +107,18 @@ CASES = [
     ("market outlook", "briefing", {}),
     ("morning note", "briefing", {}),
 
-    # ── IPOs ───────────────────────────────────────────────────────────────
     ("which IPOs are open this week?", "ipo", {}),
     ("upcoming ipos", "ipo", {}),
     ("any good ipo to apply for", "ipo", {}),
     ("show me sme ipos", "ipo", {}),
     ("new listings coming up", "ipo", {}),
 
-    # ── everything else → help (the language model handles these when connected)
     ("hi", "help", {}),
     ("hello there", "help", {}),
     ("thanks", "help", {}),
     ("who are you", "help", {}),
     ("what can you do", "help", {}),
 
-    # ── held-out batches: written after the parser, then used to fix general gaps ──
     ('give me stock recommendations for 2027', 'pick', {}),
     ("which companies should i invest in for my child's education in 15 years", 'pick', {'horizon_years': 15}),
     ('based on the past 2 years which stocks are strongest', 'pick', {'lookback_years': 2}),
@@ -198,7 +179,6 @@ CASES = [
     ('how do ipos work', 'learn', {}),
     ('market crash today what to do', 'briefing', {}),
     ('can you help me', 'help', {}),
-    # ── the wider desk: today's moves, options, funds, portfolios, screens, global, calendar, news ──
     ("why is the market down today", "pulse", {}),
     ("why did IT stocks rally today", "pulse", {"sectors": ["it"]}),
     ("what's driving the market today", "pulse", {}),

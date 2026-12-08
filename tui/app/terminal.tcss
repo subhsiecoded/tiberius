@@ -20,11 +20,6 @@ Screen {
     border-right: heavy #00341a;
 }
 
-/* Below a certain terminal width there isn't room for both 34+38 columns
-   of side panels AND a usable chart — the chart is the one thing that
-   actually becomes useless at near-zero width, so the side panels give
-   way first, in two stages. Toggled from TiberiusApp.on_resize
-   (there's no Textual container-query equivalent) — see app.py. */
 #body.narrow #side-panel {
     display: none;
 }
@@ -131,7 +126,6 @@ DataTable > .datatable--header {
     color: #006622;
 }
 
-/* NSE screener: full-screen research workspace with a real cursor-driven table. */
 IndiaScreenerScreen {
     align: center middle;
     background: #000000 88%;

@@ -1,12 +1,3 @@
-"""Rules-based portfolio construction - the "professional plan" layer.
-
-Follows conventional, widely taught practice: emergency fund first; equity
-share set by risk appetite and stretched or capped by horizon; a low-cost
-index core with a small, capped satellite of model picks; gold as a
-diversifier; debt for stability and near-term needs; staggered deployment
-of lump sums; annual rebalancing. Pure functions - no I/O.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -14,8 +5,8 @@ from dataclasses import dataclass, field
 from app.services.advisor.universes import ETFS, SECTORS, display_name
 
 EQUITY_BASE = {"low": 0.35, "medium": 0.60, "high": 0.80}
-SATELLITE_SHARE = {"low": 0.15, "medium": 0.30, "high": 0.40}   # of the equity sleeve
-STOCK_CAP = {"low": 0.04, "medium": 0.07, "high": 0.10}         # of the whole portfolio
+SATELLITE_SHARE = {"low": 0.15, "medium": 0.30, "high": 0.40}
+STOCK_CAP = {"low": 0.04, "medium": 0.07, "high": 0.10}
 RISK_WORDS = {"low": "conservative", "medium": "moderate", "high": "aggressive"}
 
 
@@ -81,7 +72,6 @@ def build_plan(
     core = equity - satellite
     sector_etf = SECTORS.get(sector or "", {}).get("etf")
 
-    # Satellite: model picks (only when the model has earned it), capped per stock.
     stock_lines: list[Line] = []
     if satellite > 0 and model_proven and picks:
         cap = STOCK_CAP[risk]
@@ -115,7 +105,6 @@ def build_plan(
     if gold > 0:
         plan.lines.append(Line("Gold ETF", ETFS["gold"], gold, "diversifier"))
 
-    # Normalise rounding so weights sum to exactly 100%.
     total = sum(line.weight for line in plan.lines)
     for line in plan.lines:
         line.weight = line.weight / total if total else 0

@@ -36,9 +36,6 @@ if settings.environment.lower() == "production":
             ("TERMINAL_WS_SECRET", settings.terminal_ws_secret),
         ) if not is_strong_secret(value)
     ]
-    # Production accepts only exact HTTPS browser origins. Localhost entries
-    # are filtered by get_frontend_origins(), so they can never be admitted by
-    # accident when a production process starts.
     if not frontend_origins:
         missing_security.append("FRONTEND_ORIGIN (set exact production HTTPS origin(s), comma-separated)")
     if missing_security:
@@ -51,10 +48,6 @@ background_tasks: list[asyncio.Task] = []
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # The Yahoo poller runs unconditionally - it's the zero-config real-time
-    # baseline and needs no API key, no Redis, nothing external at all.
-    # The Finnhub overlay only starts if a key is configured; with none,
-    # the app runs on polling alone.
     background_tasks.append(
         asyncio.create_task(poller.run(settings.poll_interval_seconds, settings.quote_cache_ttl_seconds))
     )
@@ -66,7 +59,7 @@ async def lifespan(app: FastAPI):
     serverless = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
     live_feed = settings.upstox_live_feed if settings.upstox_live_feed is not None else not serverless
     if settings.upstox_access_token and not live_feed:
-        logger.info("Upstox live feed skipped on this serverless host; quotes come from polling. "
+        logger.info("Live exchange stream skipped on this serverless host; quotes come from polling. "
                     "Run the feed on one always-on server (see deploy/mumbai).")
     if settings.upstox_access_token and live_feed:
         from app.services.cache import publish_quote as _publish
@@ -74,12 +67,11 @@ async def lifespan(app: FastAPI):
         from app.services.upstox import feed as upstox_feed
 
         async def on_exchange_tick(tick: dict) -> None:
-            # Exchange ticks can be minutes apart for quiet stocks: keep them cached longer.
             _publish(tick, ttl_seconds=max(settings.quote_cache_ttl_seconds, 120))
 
         background_tasks.append(asyncio.create_task(upstox_feed.stream(
             settings.upstox_access_token, lambda: registry.active_symbols() | board_symbols(), on_exchange_tick)))
-        logger.info("Upstox live exchange feed enabled (NSE + BSE ticks with market depth)")
+        logger.info("Live exchange stream enabled (NSE + BSE ticks with market depth)")
     if settings.finnhub_api_key:
         from app.services import finnhub_client
         from app.services.cache import publish_quote
@@ -94,7 +86,7 @@ async def lifespan(app: FastAPI):
         )
         logger.info("Finnhub real-time overlay enabled")
     else:
-        logger.info("No FINNHUB_API_KEY set - running on Yahoo polling only (fine, just not tick-level)")
+        logger.info("No FINNHUB_API_KEY set - running on quote polling only (fine, just not tick-level)")
 
     yield
 
@@ -107,8 +99,6 @@ async def lifespan(app: FastAPI):
 
 IS_PRODUCTION = settings.environment.lower() == "production"
 
-# Interactive docs are a free map of the attack surface - keep them for local
-# development only.
 app = FastAPI(
     title="Tiberius API",
     lifespan=lifespan,
@@ -120,12 +110,6 @@ app = FastAPI(
 
 @app.middleware("http")
 async def protect_hosted_market_api(request: Request, call_next):
-    """When configured, require the private Next.js server-to-server token.
-
-    Local development and the standalone TUI remain unchanged when the token
-    is unset. In a hosted deployment, the browser talks only to Next.js; the
-    Next.js route handler adds this secret header on the server.
-    """
     protected = (
         request.url.path.startswith("/api/market/")
         or request.url.path.startswith("/api/instruments/")
@@ -170,8 +154,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 app.include_router(market.router)
 app.include_router(instruments.router)
-app.include_router(orders.router)       # still login-gated - dormant until you re-enable auth
-app.include_router(watchlists.router)   # still login-gated - dormant until you re-enable auth
+app.include_router(orders.router)
+app.include_router(watchlists.router)
 app.include_router(trading_mode.router)
 app.include_router(ai.router)
 app.include_router(ws_router)
@@ -179,10 +163,6 @@ app.include_router(ws_router)
 
 @app.get("/api/health")
 async def health() -> dict:
-    # No external services to check anymore - the only way this process
-    # answers at all is if its own event loop is alive, which a 200
-    # response already proves. "status" stays simple rather than faking a
-    # dependency check that doesn't exist.
     return {
         "status": "ok",
         "finnhub_overlay": bool(settings.finnhub_api_key),
@@ -190,9 +170,8 @@ async def health() -> dict:
     }
 
 async def _probe_provider(name: str) -> dict:
-    """Small opt-in connectivity probe used only by /api/health/providers."""
     try:
-        if name == "yahoo":
+        if name == "market_quotes":
             quotes = await yahoo_client.get_quotes(["RELIANCE.NS"])
             received = "RELIANCE.NS" in quotes
         elif name == "coingecko":
@@ -204,29 +183,24 @@ async def _probe_provider(name: str) -> dict:
     except httpx.HTTPStatusError as exc:
         status = "rate_limited" if exc.response.status_code == 429 else "error"
         return {"status": status, "http_status": exc.response.status_code}
-    except Exception as exc:  # noqa: BLE001 - health output must not break the API
+    except Exception as exc:
         return {"status": "error", "error_type": type(exc).__name__}
 
 
 @app.get("/api/health/providers", tags=["health"])
 async def provider_health(probe: bool = False) -> dict:
-    """Show data-provider configuration; with probe=true, test Yahoo and CoinGecko.
-
-    This route is intended for Swagger/UI diagnostics. The normal /api/health
-    endpoint remains a fast process-liveness check and makes no upstream calls.
-    """
     payload = {
         "status": "ok",
         "probe_requested": probe,
         "providers": {
-            "yahoo_finance": {
+            "market_quotes": {
                 "status": "not_probed",
                 "role": "NSE/global equity quotes, candles and global movers",
                 "note": "Unofficial best-effort endpoint; not exchange-certified live data.",
             },
             "coingecko": {
                 "status": "not_probed",
-                "role": "Aggregated crypto quotes, with Yahoo fallback",
+                "role": "Aggregated crypto quotes, with a backup quote source",
             },
             "finnhub": {
                 "status": "configured" if settings.finnhub_api_key else "not_configured",
@@ -236,9 +210,9 @@ async def provider_health(probe: bool = False) -> dict:
     }
     if probe:
         yahoo_result, coingecko_result = await asyncio.gather(
-            _probe_provider("yahoo"), _probe_provider("coingecko")
+            _probe_provider("market_quotes"), _probe_provider("coingecko")
         )
-        payload["providers"]["yahoo_finance"].update(yahoo_result)
+        payload["providers"]["market_quotes"].update(yahoo_result)
         payload["providers"]["coingecko"].update(coingecko_result)
         states = {yahoo_result.get("status"), coingecko_result.get("status")}
         payload["status"] = "ok" if states <= {"ok"} else "degraded"

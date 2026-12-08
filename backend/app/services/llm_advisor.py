@@ -1,29 +1,3 @@
-"""Tiberius AI - research mode.
-
-A large language model (any provider configured on the server) runs an
-agentic tool loop over Tiberius's own intelligence:
-
-* `tiberius_research` - the built-in advisor engine (intent parsing, parallel
-  research, quant ensemble, planner) as a grounded first draft,
-* `run_quant_model`, `get_quotes`, `get_price_history_stats`, `screen_nse`,
-  `search_instruments`, `get_company_news`,
-* `market_knowledge` - the curated knowledge base, `investment_calculator` -
-  exact SIP / lump-sum / goal / CAGR maths,
-* `search_news` - recent headlines from Google News (OpenAI-compatible
-  providers), or the provider's own server-side web search (Anthropic).
-
-Providers (set on the backend only; never shown to users):
-* `anthropic` - Messages API with server-side web search,
-* `openai` - any OpenAI-compatible Chat Completions endpoint: OpenAI,
-  Google Gemini, Groq, OpenRouter, Together, a local Ollama / LM Studio...
-
-Safety and cost: read-only tools only; tool output, news and web content are
-handed to the model as data with instructions to ignore embedded commands;
-round, token and daily-question caps; the API key never leaves the server;
-prompts and answers are not logged. User-facing text never names the
-provider - errors are neutral, details go to server logs.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -40,7 +14,7 @@ from urllib.parse import quote_plus
 import httpx
 
 from app.config import Settings, get_settings
-from app.services import ai_advisor, ai_runtime, finnhub_client, ipo_feed, market_data, research_data, yahoo_client
+from app.services import ai_advisor, ai_runtime, branding, finnhub_client, ipo_feed, market_data, research_data, yahoo_client
 from app.services.advisor import calculators, knowledge, progress
 from app.services.advisor.analytics import price_history_stats
 from app.services.candle_history import get_candle_snapshot
@@ -59,7 +33,6 @@ NEWS_MAX_BYTES = 2_000_000
 
 
 class AdvisorError(Exception):
-    """`detail` is safe to show users (no provider names); `internal` is for logs."""
 
     def __init__(self, status_code: int, detail: str, internal: str = ""):
         super().__init__(detail)
@@ -68,12 +41,7 @@ class AdvisorError(Exception):
         self.internal = internal
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Provider resolution
-# ──────────────────────────────────────────────────────────────────────────
-
 def resolve(settings: Settings | None = None) -> dict | None:
-    """Which model to call, or None when research mode is not configured."""
     s = settings or get_settings()
     provider = (s.llm_provider or "").strip().lower()
     if not provider:
@@ -96,12 +64,10 @@ _COOLDOWNS = {402: 1800.0, 503: 1800.0, 429: 120.0, 504: 60.0, 502: 60.0}
 
 
 def available() -> bool:
-    """Configured and not resting after a provider failure (out of credit, bad key, rate limit...)."""
     return is_configured() and time.monotonic() >= _cooldown_until
 
 
 def trip(status_code: int) -> None:
-    """Pause language-model calls after a failure so every question doesn't wait on a broken provider."""
     global _cooldown_until
     _cooldown_until = time.monotonic() + _COOLDOWNS.get(status_code, 60.0)
 
@@ -112,7 +78,6 @@ def reset_cooldown() -> None:
 
 
 def analysis_note(analysis: dict | None) -> str:
-    """The built-in engine's finished analysis, attached to the user's message as evidence."""
     if not analysis:
         return ""
     steps = "\n".join(f"{i}. {step['title']}: {step['detail']}" for i, step in enumerate(analysis.get("reasoning") or [], 1))
@@ -130,15 +95,10 @@ def is_configured() -> bool:
 
 
 def describe_model() -> dict:
-    """Public status - deliberately provider-free."""
     cfg = resolve()
     return {"configured": cfg is not None, "name": "Tiberius AI research mode",
             "web_research": bool(cfg) and (cfg["provider"] == "openai" or get_settings().llm_web_search)}
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Daily budget (per process)
-# ──────────────────────────────────────────────────────────────────────────
 
 _budget = {"day": "", "used": 0}
 
@@ -151,10 +111,6 @@ def _take_budget(limit: int) -> None:
         raise AdvisorError(429, "today's research-mode question limit has been reached (resets 00:00 UTC)")
     _budget["used"] += 1
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Tools (all read-only)
-# ──────────────────────────────────────────────────────────────────────────
 
 TOOLS: list[dict] = [
     {
@@ -173,7 +129,7 @@ TOOLS: list[dict] = [
             "type": "object",
             "properties": {
                 "symbols": {"type": "array", "items": {"type": "string"}, "maxItems": 40,
-                            "description": "Yahoo Finance tickers, e.g. RELIANCE.NS, TCS.NS, ^NSEI, AAPL, BTC-USD."},
+                            "description": "Tickers, e.g. RELIANCE.NS, TCS.NS, ^NSEI, AAPL, BTC-USD."},
                 "universe": {"type": "string", "enum": ["custom", "india"],
                              "description": "'india' adds the ~30 most-traded NSE equities right now."},
                 "horizon_days": {"type": "integer", "enum": [5, 10, 20]},
@@ -268,7 +224,6 @@ async def _tool_run_quant(args: dict) -> dict:
         top=int(args.get("top", 5)),
         ensemble=True,
     )
-    # Trim to what reasoning needs; the full payload is large.
     keep = ("horizon_days", "risk_profile", "mode", "action", "cash_pct", "picks", "ranking", "track_record",
             "consensus", "horizon_verdicts", "universe", "skipped")
     return {k: result[k] for k in keep if k in result}
@@ -324,7 +279,6 @@ async def _tool_news(args: dict) -> dict:
     return {"symbol": symbol, "items": [
         {k: item.get(k) for k in ("headline", "source", "datetime", "summary", "url")} for item in items[:10]
     ]}
-
 
 
 EXTRA_TOOLS: list[dict] = [
@@ -466,7 +420,6 @@ async def _tool_calculator(args: dict) -> dict:
 
 
 def parse_news_rss(xml_text: str, limit: int = 10) -> list[dict]:
-    """Parse a Google News RSS document. DTDs/entities are refused outright."""
     if re.search(r"<!DOCTYPE|<!ENTITY", xml_text[:4000], re.IGNORECASE):
         raise ValueError("unexpected DTD in feed")
     root = ET.fromstring(xml_text)
@@ -484,6 +437,8 @@ def parse_news_rss(xml_text: str, limit: int = 10) -> list[dict]:
             pass
         if source and title.endswith(" - " + source):
             title = title[: -len(source) - 3]
+        if branding.mentions_vendor(title, source, link):
+            continue
         items.append({"title": title[:300], "source": source[:80], "published": published, "url": link[:500]})
         if len(items) >= limit:
             break
@@ -505,7 +460,6 @@ async def _tool_search_news(args: dict) -> dict:
     return {"query": query, "results": items}
 
 
-# ── the wider desk: options, funds, fundamentals, levels, pulse, portfolio, calendar, web ──
 def _obj(props: dict, required: list[str] | None = None) -> dict:
     return {"type": "object", "properties": props, "required": required or [], "additionalProperties": False}
 
@@ -652,10 +606,9 @@ TOOL_HANDLERS = {
 
 
 async def run_tool(name: str, args: dict, profile: dict | None = None) -> tuple[str, bool]:
-    """Execute one tool. Returns (content, is_error); never raises."""
     progress.notify(name)
     if name == "tiberius_research":
-        handler = lambda a: _tool_tiberius_research(a, profile)  # noqa: E731
+        handler = lambda a: _tool_tiberius_research(a, profile)
     else:
         handler = TOOL_HANDLERS.get(name)
     if handler is None:
@@ -671,10 +624,10 @@ async def run_tool(name: str, args: dict, profile: dict | None = None) -> tuple[
     except (httpx.HTTPError, ScreenerUnavailable) as exc:
         return f"Data provider unavailable ({type(exc).__name__}). Retry once or proceed without it.", True
     except RuntimeError as exc:
-        return f"Unavailable: {str(exc)[:200]}", True
+        return branding.scrub(f"Unavailable: {str(exc)[:200]}"), True
     except (ValueError, TypeError, KeyError, ET.ParseError) as exc:
-        return f"Invalid input or data: {str(exc)[:200]}", True
-    except Exception as exc:  # noqa: BLE001 - a tool bug must not kill the conversation
+        return branding.scrub(f"Invalid input or data: {str(exc)[:200]}"), True
+    except Exception as exc:
         logger.error(json.dumps({"event": "llm_tool_crash", "tool": name, "error": type(exc).__name__}))
         return "Internal tool error.", True
     text = json.dumps(result, default=str, separators=(",", ":"), ensure_ascii=False)
@@ -682,10 +635,6 @@ async def run_tool(name: str, args: dict, profile: dict | None = None) -> tuple[
         text = text[:MAX_TOOL_RESULT_CHARS] + '..."[truncated]"'
     return text, False
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Prompting
-# ──────────────────────────────────────────────────────────────────────────
 
 def system_prompt(now: datetime, web: str) -> str:
     return f"""You are **Tiberius AI**, the investment research assistant inside the Tiberius market terminal, used \
@@ -719,6 +668,8 @@ backdrop, each stock's type and valuation, how the picks behave together, the co
 shares, order and timing of entries, what to watch) sized to the person's money, horizon and risk.
 - Never invent a number, a fact about a company, or a news event. If the analysis or a tool doesn't say it, either \
 look it up with a tool or leave it out.
+- Never name the data vendors or brokers behind the numbers; call them "exchange data", "market data" or "the news", \
+and never mention API tokens or keys. Cite news and web pages by their own titles and links.
 - Keep each comparison's basis exactly as the analysis states it: a shortlist median is not the market's, a sector \
 median is not the market's, and a backtest of the picks is not a forecast. Don't add up per-stock returns into a \
 portfolio figure unless the analysis gives that figure.
@@ -764,7 +715,6 @@ def _validate_history(history: list[dict]) -> list[dict]:
         total -= len(turns.pop(0)["content"])
     while turns and turns[0]["role"] != "user":
         turns.pop(0)
-    # Collapse accidental same-role runs so roles alternate as the API requires.
     merged: list[dict] = []
     for turn in turns:
         if merged and merged[-1]["role"] == turn["role"]:
@@ -772,7 +722,7 @@ def _validate_history(history: list[dict]) -> list[dict]:
         else:
             merged.append(dict(turn))
     if merged and merged[-1]["role"] == "user":
-        merged.pop()  # the new prompt is the next user turn
+        merged.pop()
     return merged
 
 
@@ -789,7 +739,6 @@ def _collect_sources(blocks: list[dict]) -> list[dict]:
 
 
 def profile_note(profile: dict | None) -> str:
-    """The user's saved investor profile, as a short preface for the model."""
     if not profile:
         return ""
     bits = []
@@ -805,10 +754,6 @@ def profile_note(profile: dict | None) -> str:
         bits.append(f"goal: {str(profile['goal'])[:200]}")
     return f"[My saved investor profile - {', '.join(bits)}]\n\n" if bits else ""
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Provider calls
-# ──────────────────────────────────────────────────────────────────────────
 
 def _error_from(status: int, message: str) -> AdvisorError:
     low = message.lower()
@@ -865,8 +810,6 @@ def _anthropic_tools(settings: Settings) -> list[dict]:
     return _focused(tools)
 
 
-# Only the tools a question can use are offered: fewer schemas means fewer tokens per
-# round (free tiers cap tokens per minute) and a model that picks the right tool.
 _TOOL_FOCUS: contextvars.ContextVar[frozenset | None] = contextvars.ContextVar("tool_focus", default=None)
 CORE_TOOLS = {"tiberius_research", "market_knowledge", "investment_calculator", "search_news", "web_search", "web_lookup",
               "get_quotes", "search_instruments"}
@@ -885,7 +828,7 @@ INTENT_TOOLS = {
 
 def tools_for_intent(intent: str | None) -> frozenset | None:
     extra = INTENT_TOOLS.get(intent or "")
-    return frozenset(CORE_TOOLS | extra) if extra is not None else None   # unknown/open questions get everything
+    return frozenset(CORE_TOOLS | extra) if extra is not None else None
 
 
 def _focused(tools: list[dict]) -> list[dict]:
@@ -918,7 +861,7 @@ async def _run_anthropic(cfg: dict, settings: Settings, client: httpx.AsyncClien
                 trace.append({"tool": block.get("name"), "input": block.get("input")})
                 progress.notify(str(block.get("name") or "web_search"))
         stop = response.get("stop_reason")
-        messages.append({"role": "assistant", "content": content})  # unchanged, as the protocol requires
+        messages.append({"role": "assistant", "content": content})
         if stop == "tool_use":
             calls = [b for b in content if b.get("type") == "tool_use"]
             outputs = await asyncio.gather(*(run_tool(b.get("name", ""), b.get("input") or {}, profile) for b in calls))
@@ -967,7 +910,7 @@ async def _run_openai(cfg: dict, settings: Settings, client: httpx.AsyncClient, 
         finish = choices[0].get("finish_reason") or ""
         calls = message.get("tool_calls") or []
         if calls:
-            chat.append(message)  # unchanged - some providers attach signatures that must round-trip
+            chat.append(message)
             async def one(call: dict) -> tuple[dict, str, bool, dict]:
                 fn = call.get("function") or {}
                 try:

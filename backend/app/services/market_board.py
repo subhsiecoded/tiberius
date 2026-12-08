@@ -1,12 +1,3 @@
-"""The market board: a Bloomberg-style, one-screen view of the Indian market.
-
-Indices (NSE and BSE), sector indices, a Nifty 50 heatmap grouped by
-industry, breadth, movers and the health of the live feed - assembled from
-the freshest prices Tiberius has. With the Upstox live feed connected every
-value is an exchange tick; without it, Yahoo Finance (real-time for NSE,
-15 minutes delayed for BSE) fills in.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -39,8 +30,6 @@ GLOBAL = [("USD/INR", "USDINR=X"), ("Brent", "BZ=F"), ("Gold", "GC=F")]
 
 NIFTY50_URL = "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv"
 NIFTY50_TTL = 24 * 3600
-# Used only if NSE's official constituent list can't be fetched. Index membership
-# changes twice a year, so the live list always wins.
 FALLBACK_NIFTY50 = [
     ("ADANIENT", "Metals & Mining"), ("ADANIPORTS", "Services"), ("APOLLOHOSP", "Healthcare"),
     ("ASIANPAINT", "Consumer Durables"), ("AXISBANK", "Financial Services"), ("BAJAJ-AUTO", "Automobile"),
@@ -64,7 +53,7 @@ _board_cache: dict = {"at": 0.0, "payload": None}
 
 
 def _symbol_ok(base: str) -> bool:
-    return base.replace("-", "").isalnum()   # e.g. M&M can't be used as a Yahoo-style ticker here
+    return base.replace("-", "").isalnum()
 
 
 async def refresh_constituents(client: httpx.AsyncClient | None = None) -> None:
@@ -88,7 +77,7 @@ async def refresh_constituents(client: httpx.AsyncClient | None = None) -> None:
             _constituents.update(rows=rows, at=time.time(), source="NSE")
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         logger.info("Nifty 50 list unavailable (%s) - using the built-in list", type(exc).__name__)
-        _constituents["at"] = time.time() - NIFTY50_TTL + 1800   # retry in 30 minutes
+        _constituents["at"] = time.time() - NIFTY50_TTL + 1800
     finally:
         if owns:
             await client.aclose()
@@ -101,15 +90,14 @@ def constituents() -> list[dict]:
 
 
 def board_symbols() -> set[str]:
-    """Everything the board shows - also what the live feed keeps subscribed."""
     return {s for _, s in HEADLINE + SECTORS} | {r["symbol"] for r in constituents()}
 
 
 def _quote(symbol: str, live: dict | None = None) -> dict | None:
     if upstox_feed.covers(symbol) and symbol in upstox_feed.latest:
-        return upstox_feed.latest[symbol]            # streaming exchange ticks (always-on server)
+        return upstox_feed.latest[symbol]
     if live and symbol in live:
-        return live[symbol]                          # exchange REST quotes / Yahoo, refreshed on demand
+        return live[symbol]
     return get_cached_quote(symbol)
 
 
@@ -145,7 +133,7 @@ def _row(label: str, symbol: str, q: dict | None) -> dict | None:
         return None
     return {"label": label, "symbol": symbol, "ltp": q.get("ltp"), "change": q.get("change"),
             "change_pct": q.get("change_pct"), "high": q.get("high"), "low": q.get("low"),
-            "prev_close": q.get("prev_close"), "live": q.get("feed") == "upstox", "ts": q.get("ts")}
+            "prev_close": q.get("prev_close"), "live": q.get("feed") == "exchange", "ts": q.get("ts")}
 
 
 def _whole_market_breadth() -> dict | None:
@@ -166,7 +154,7 @@ def _whole_market_breadth() -> dict | None:
 def feed_health() -> dict:
     if upstox_feed.state.connected:
         health = upstox_feed.state.snapshot()
-        health["label"] = "Upstox live exchange feed"
+        health["label"] = "Live exchange stream"
         health["mode"] = "stream"
         return health
     health = live_quotes.health()
@@ -182,13 +170,13 @@ async def build_board() -> dict:
     members = constituents()
     symbols = [s for _, s in HEADLINE + SECTORS + GLOBAL] + [m["symbol"] for m in members]
     for symbol in symbols:
-        registry.touch_rest_interest(symbol)          # keeps an always-on poller refreshing these too
+        registry.touch_rest_interest(symbol)
     need = [s for s in symbols if not (upstox_feed.covers(s) and s in upstox_feed.latest)]
     live: dict = {}
     if need:
         try:
             live = await asyncio.wait_for(live_quotes.get(need), timeout=10)
-        except Exception as exc:  # noqa: BLE001 - render what the cache has
+        except Exception as exc:
             logger.info("live quotes failed: %s", type(exc).__name__)
 
     headline = [r for label, s in HEADLINE if (r := _row(label, s, _quote(s, live)))]
@@ -203,7 +191,7 @@ async def build_board() -> dict:
         volume = q.get("volume") or 0
         tiles.append({"symbol": member["symbol"], "name": member["name"], "industry": member["industry"],
                       "ltp": q.get("ltp"), "change_pct": q.get("change_pct") or 0.0, "volume": volume,
-                      "turnover": round((q.get("ltp") or 0) * volume), "live": q.get("feed") == "upstox"})
+                      "turnover": round((q.get("ltp") or 0) * volume), "live": q.get("feed") == "exchange"})
     groups: dict[str, list] = {}
     for tile in tiles:
         groups.setdefault(tile["industry"], []).append(tile)

@@ -1,5 +1,3 @@
-"""Full-screen chat with Tiberius AI."""
-
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -29,7 +27,6 @@ _TOOL_LABELS = {
 
 
 def footer_lines(payload: dict) -> str:
-    """Engine, tools-used, sources and follow-up lines under an answer (pure; testable)."""
     lines = []
     steps = [s for s in payload.get("reasoning") or [] if isinstance(s, dict)]
     if steps:
@@ -51,9 +48,6 @@ def footer_lines(payload: dict) -> str:
 
 
 class AdvisorScreen(ModalScreen[None]):
-    """`history` is owned by the app, so the conversation survives closing
-    and reopening the screen within one session (it is never written to disk).
-    """
 
     BINDINGS = [
         Binding("escape", "close", "Close"),

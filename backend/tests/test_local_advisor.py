@@ -10,8 +10,6 @@ from app.services.advisor.universes import SECTORS
 from app.services.memory_store import store
 
 
-# ── understanding ─────────────────────────────────────────────────────────
-
 @pytest.mark.parametrize("text, intent, extra", [
     ("which IT stock should i invest in the longer run according to today's gainer?", "pick",
      {"sectors": ["it"], "today": True, "long_term": True}),
@@ -47,8 +45,6 @@ def test_profile_fills_gaps_but_question_wins():
     assert q.risk == "high" and q.horizon_years == 8 and q.amount == 500000 and q.monthly == 10000
 
 
-# ── planning ──────────────────────────────────────────────────────────────
-
 @pytest.mark.parametrize("risk, horizon", [("low", 0.5), ("medium", 3), ("high", 12), (None, None)])
 def test_plan_weights_sum_to_one_and_respect_caps(risk, horizon):
     picks = [{"symbol": "TCS.NS", "suggested_weight_pct": 60}, {"symbol": "INFY.NS", "suggested_weight_pct": 40}]
@@ -68,8 +64,6 @@ def test_short_horizon_is_mostly_debt_and_unproven_model_gets_no_stocks():
     assert plan.equity <= 0.10 and plan.debt >= 0.9
     assert not any(line.symbol == "TCS.NS" for line in plan.lines)
 
-
-# ── full answers with mocked market data ──────────────────────────────────
 
 def _candles(seed: int, n: int = 900, drift: float = 0.0004):
     rnd = random.Random(seed)
@@ -191,23 +185,21 @@ def test_knowledge_questions(text, topic):
     assert out["intent"] == "learn" and out["understood"]["term"] == topic
 
 
-# ── whole-market scan ─────────────────────────────────────────────────────
-
 def test_market_wide_pick_from_the_screenshot_question(market):
     out = ask("tell me what to invest in based on 1 year of the stocks in indian stock market?")
     text = out["answer"]
     assert out["intent"] == "pick"
     assert "Judged on the last **1 year** across **the whole NSE market**" in text
     assert "## The picks" in text and "Return (1 year)" in text
-    assert "momentum" in text  # explains what 1-year performance can and can't tell you
+    assert "momentum" in text
     titles = [step["title"] for step in out["reasoning"]]
     for needed in ("Understood the question", "Filtered for quality", "Shortlisted the strongest", "Weighed the evidence",
                    "Asked the trained quant model", "Built a diversified list", "Reached a conclusion"):
         assert needed in titles, needed
     filtered = next(s["detail"] for s in out["reasoning"] if s["title"] == "Filtered for quality")
-    assert "300%" in filtered            # the +900% special situation was dropped
+    assert "300%" in filtered
     assert "STK005" not in text
-    assert text.count("**Stock ") >= 5   # five picks by default, readable names
+    assert text.count("**Stock ") >= 5
 
 
 def test_market_pick_respects_count_risk_and_budget(market):
@@ -218,7 +210,7 @@ def test_market_pick_respects_count_risk_and_budget(market):
     assert sum(1 for line in table.splitlines() if line.startswith("| ") and line[2].isdigit()) == 3
     assert "₹5 lakh" in text and "satellite of your plan" in text
     plan_rows = [line for line in text.split("## Your plan")[1].splitlines() if "researched pick" in line]
-    assert len(plan_rows) == 3                         # the same three picks, sized inside the plan
+    assert len(plan_rows) == 3
     assert "## What could go wrong" in text and "## Why each one" in text
     weights = next(s["detail"] for s in out["reasoning"] if s["title"] == "Weighed the evidence")
     assert "For low risk" in weights
@@ -269,10 +261,10 @@ def test_answers_change_with_the_data_and_report_it(market, monkeypatch):
     first = ask("what should i buy")["answer"]
     assert "Compared with the last scan" not in first
     real_time = _time.time
-    monkeypatch.setattr(insight.time, "time", lambda: real_time() + 3 * 86400)   # three days later...
+    monkeypatch.setattr(insight.time, "time", lambda: real_time() + 3 * 86400)
     async def other_candles(symbol, interval, fresh_ttl=None, history_range=None):
         return _candles(abs(hash(symbol + "later")) % 1000, drift=0.0002 + (abs(hash(symbol + "x")) % 7) * 0.0001)
-    monkeypatch.setattr(engine, "get_candle_snapshot", other_candles)            # ...and the prices moved
+    monkeypatch.setattr(engine, "get_candle_snapshot", other_candles)
     second = ask("what should i buy")["answer"]
     assert "Compared with the last scan (3 days ago)" in second
     assert second.split("## Why each one")[0] != first.split("## Why each one")[0]
@@ -294,7 +286,7 @@ def test_each_pick_is_described_by_what_sets_it_apart(market):
     recs = text.split("## Recommendation")[1].split("**Together")[0]
     assert "of the group" in recs or "strongest recent performer" in recs
     lines = [line for line in recs.splitlines() if line.startswith("- **")]
-    assert len(set(line.split("): ", 1)[1] for line in lines)) == len(lines)   # no two picks explained identically
+    assert len(set(line.split("): ", 1)[1] for line in lines)) == len(lines)
     assert "## What could go wrong" in text and "70% of your equity money" in text
 
 

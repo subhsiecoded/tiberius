@@ -1,55 +1,3 @@
-"""Tiberius AI advisor - the engine behind the `ai-suggest` command.
-
-What it is, plainly
--------------------
-A reinforcement-learning agent in the *contextual bandit* setting (the
-one-step form of RL): at each trading day the agent sees a context vector
-for every instrument (momentum, trend, RSI, volatility, volume, drawdown),
-"acts" by ranking them, and later receives a delayed reward - the
-instrument's realised, risk-adjusted forward return over the chosen
-horizon, measured relative to the rest of the universe.
-
-How it learns ("recursively")
------------------------------
-* Delayed rewards are honoured strictly. A sample taken on day t only
-  becomes learnable once its reward has actually been realised on day
-  t + horizon. There is no look-ahead anywhere in training or evaluation.
-* Walk-forward replay. On first use the agent replays years of daily
-  history day by day: predict -> wait for the reward to mature -> update.
-  Every prediction scored in the track record was made *before* the agent
-  saw its outcome.
-* Continual learning. The model is persisted between calls. Each later
-  `ai-suggest` run learns only the days that have matured since the last
-  run, so the agent keeps improving as markets move - its own past
-  suggestions become its next training data.
-* Recency-weighted memory. Old evidence decays with a configurable
-  half-life, so the agent adapts when market regimes change instead of
-  being anchored to a decade-old pattern.
-* Full-information updates. Unlike a casino bandit, markets reveal the
-  reward of every instrument, not just the ones picked - so the agent
-  learns from all of them each day and never needs to "gamble to explore"
-  with a user's money.
-
-The value model is Bayesian ridge regression maintained in closed form,
-which gives both an expected reward and an uncertainty for every
-prediction. Suggestions are ranked *pessimistically* (expected reward
-minus a risk-profile multiple of its uncertainty): when money is at stake,
-an unproven signal should be penalised, not rewarded.
-
-Honesty gate
-------------
-The agent keeps an out-of-sample track record (rank information
-coefficient, top-pick hit rate, top-vs-bottom spread). When that record
-does not show a statistically meaningful edge, the output says so and
-proposes no allocation, instead of dressing noise up as a signal.
-
-Nothing here is financial advice. Markets are noisy, non-stationary and
-partly adversarial; a backtested edge can and often does disappear.
-
-This module is deliberately pure Python (stdlib only) with no knowledge of
-HTTP or the data providers, so it is fully unit-testable offline.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -68,7 +16,7 @@ logger = logging.getLogger("tiberius.ai")
 
 MODEL_FORMAT_VERSION = 1
 ALLOWED_HORIZONS = (5, 10, 20)
-MIN_BARS = 140          # 120-bar lookback + room for at least a few samples
+MIN_BARS = 140
 LOOKBACK = 120
 SECONDS_PER_DAY = 86400
 
@@ -87,8 +35,6 @@ FEATURE_NAMES = [
 ]
 DIM = len(FEATURE_NAMES)
 
-# Human phrasing for the explanation of each suggestion: (when feature is
-# positive, when feature is negative).
 FEATURE_PHRASES = {
     "mom_5d": ("strong last week", "weak last week"),
     "mom_20d": ("1-month uptrend", "1-month downtrend"),
@@ -104,7 +50,6 @@ FEATURE_PHRASES = {
 }
 
 RISK_PROFILES = {
-    # pessimism multiple on uncertainty, max weight per position
     "low": {"kappa": 1.5, "max_weight": 0.15},
     "medium": {"kappa": 1.0, "max_weight": 0.25},
     "high": {"kappa": 0.5, "max_weight": 0.40},
@@ -117,28 +62,21 @@ def _clip(value: float, bound: float) -> float:
     return max(-bound, min(bound, value))
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Feature engineering - one O(n) pass per symbol, strictly causal
-# ──────────────────────────────────────────────────────────────────────────
-
 @dataclass
 class SymbolSeries:
     symbol: str
-    days: list[int]                 # UTC day ordinals, ascending, unique
+    days: list[int]
     closes: list[float]
     volumes: list[float]
     features: list[list[float] | None] = field(default_factory=list)
-    norm_vol: list[float] = field(default_factory=list)   # daily vol used for scaling
-    ann_vol: list[float] = field(default_factory=list)    # 20-day annualised vol
+    norm_vol: list[float] = field(default_factory=list)
+    ann_vol: list[float] = field(default_factory=list)
 
     def __len__(self) -> int:
         return len(self.closes)
 
 
 def prepare_series(symbol: str, candles: list[dict]) -> SymbolSeries | None:
-    """Clean raw OHLCV rows into a de-duplicated daily series and compute
-    every feature vector. Feature i uses only bars 0..i (no look-ahead).
-    """
     by_day: dict[int, tuple[float, float]] = {}
     for row in candles or []:
         try:
@@ -167,7 +105,6 @@ def _compute_features(s: SymbolSeries) -> None:
     logc = [math.log(x) for x in c]
     rets = [0.0] + [logc[i] - logc[i - 1] for i in range(1, n)]
 
-    # Prefix sums for O(1) rolling means / variances.
     p_r = [0.0] * (n + 1)
     p_r2 = [0.0] * (n + 1)
     p_c = [0.0] * (n + 1)
@@ -187,7 +124,6 @@ def _compute_features(s: SymbolSeries) -> None:
     def rolling_mean(prefix: list[float], i: int, window: int) -> float:
         return (prefix[i + 1] - prefix[i - window + 1]) / window
 
-    # Wilder RSI(14) as a full series.
     rsi = [50.0] * n
     period = 14
     if n > period:
@@ -204,7 +140,6 @@ def _compute_features(s: SymbolSeries) -> None:
             else:
                 rsi[i] = 100.0 - 100.0 / (1.0 + avg_g / avg_l)
 
-    # Rolling 60-bar max of closes via a monotonic deque.
     window_max = [0.0] * n
     dq: deque[int] = deque()
     for i in range(n):
@@ -221,7 +156,7 @@ def _compute_features(s: SymbolSeries) -> None:
     for i in range(n):
         if i < LOOKBACK:
             continue
-        vol60 = max(rolling_std(i, 60), 0.003)  # floor stops near-flat series exploding
+        vol60 = max(rolling_std(i, 60), 0.003)
         vol20 = max(rolling_std(i, 20), 0.001)
         norm_vol[i] = vol60
         ann_vol[i] = vol20 * math.sqrt(252)
@@ -254,7 +189,6 @@ def _compute_features(s: SymbolSeries) -> None:
 
 
 def forward_reward(s: SymbolSeries, i: int, horizon: int) -> float | None:
-    """Risk-adjusted forward log return from bar i to bar i+horizon."""
     j = i + horizon
     if j >= len(s.closes) or s.norm_vol[i] <= 0:
         return None
@@ -262,12 +196,7 @@ def forward_reward(s: SymbolSeries, i: int, horizon: int) -> float | None:
     return _clip(raw, 4)
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Small dense linear algebra (d = 11) - no numpy needed
-# ──────────────────────────────────────────────────────────────────────────
-
 def _cholesky_inverse(matrix: list[list[float]]) -> list[list[float]]:
-    """Inverse of a symmetric positive-definite matrix via Cholesky."""
     n = len(matrix)
     L = [[0.0] * n for _ in range(n)]
     for i in range(n):
@@ -279,7 +208,6 @@ def _cholesky_inverse(matrix: list[list[float]]) -> list[list[float]]:
                 L[i][j] = math.sqrt(total)
             else:
                 L[i][j] = total / L[j][j]
-    # Invert L (lower triangular), then A^-1 = L^-T L^-1.
     Linv = [[0.0] * n for _ in range(n)]
     for i in range(n):
         Linv[i][i] = 1.0 / L[i][i]
@@ -293,35 +221,23 @@ def _cholesky_inverse(matrix: list[list[float]]) -> list[list[float]]:
     return inv
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# The learner: recency-weighted Bayesian ridge value model
-# ──────────────────────────────────────────────────────────────────────────
-
 class BanditLearner:
-    """Linear value model r ≈ θᵀx with closed-form, order-invariant updates.
-
-    Evidence from day t is weighted γ^(ref_day - t), with γ set from the
-    half-life - so the learned model depends only on *which* samples were
-    seen, never on the order they arrived in. That is what makes it safe to
-    keep learning incrementally across calls and across universes.
-    """
 
     def __init__(self, dim: int = DIM, ridge: float = 25.0, half_life_days: float = 365.0):
         self.dim = dim
         self.ridge = ridge
         self.half_life_days = half_life_days
         self.gamma = 0.5 ** (1.0 / half_life_days)
-        self.A = [[0.0] * dim for _ in range(dim)]   # Σ w x xᵀ (excludes ridge)
-        self.b = [0.0] * dim                          # Σ w r x
-        self.weight = 0.0                             # Σ w  (effective sample size)
-        self.sq_err = 0.0                             # Σ w e² from out-of-sample errors
+        self.A = [[0.0] * dim for _ in range(dim)]
+        self.b = [0.0] * dim
+        self.weight = 0.0
+        self.sq_err = 0.0
         self.err_weight = 0.0
         self.ref_day = 0
         self.samples = 0
         self._theta: list[float] | None = None
         self._ainv: list[list[float]] | None = None
 
-    # -- persistence ------------------------------------------------------
     def to_dict(self) -> dict:
         return {
             "dim": self.dim, "ridge": self.ridge, "half_life_days": self.half_life_days,
@@ -345,7 +261,6 @@ class BanditLearner:
         obj.samples = int(data["samples"])
         return obj
 
-    # -- learning ---------------------------------------------------------
     def _advance(self, day: int) -> None:
         if day <= self.ref_day:
             return
@@ -358,7 +273,7 @@ class BanditLearner:
             self.weight *= decay
             self.sq_err *= decay
             self.err_weight *= decay
-            self._theta = None  # ridge term is not decayed, so θ shifts
+            self._theta = None
             self._ainv = None
         self.ref_day = day
 
@@ -377,13 +292,11 @@ class BanditLearner:
         self._ainv = None
 
     def record_error(self, error: float, day: int) -> None:
-        """Out-of-sample prediction error, used to calibrate uncertainty."""
         self._advance(day)
         w = self.gamma ** (self.ref_day - day)
         self.sq_err += w * error * error
         self.err_weight += w
 
-    # -- inference --------------------------------------------------------
     def _solve(self) -> None:
         regularised = [
             [self.A[i][j] + (self.ridge if i == j else 0.0) for j in range(self.dim)]
@@ -396,12 +309,12 @@ class BanditLearner:
     def theta(self) -> list[float]:
         if self._theta is None:
             self._solve()
-        return self._theta  # type: ignore[return-value]
+        return self._theta
 
     @property
     def noise_std(self) -> float:
         if self.err_weight < 20:
-            return 1.0  # rewards are vol-normalised, so ~1 is the honest prior
+            return 1.0
         return max(0.25, math.sqrt(self.sq_err / self.err_weight))
 
     def predict(self, x: list[float]) -> tuple[float, float]:
@@ -412,10 +325,6 @@ class BanditLearner:
         quad = sum(x[i] * sum(ainv[i][j] * x[j] for j in range(self.dim)) for i in range(self.dim))
         return mean, self.noise_std * math.sqrt(max(quad, 0.0))
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Track record (out-of-sample only)
-# ──────────────────────────────────────────────────────────────────────────
 
 def _ranks(values: list[float]) -> list[float]:
     order = sorted(range(len(values)), key=lambda k: values[k])
@@ -452,8 +361,8 @@ class TrackRecord:
     ic_sq_sum: float = 0.0
     top_hits: int = 0
     spread_sum: float = 0.0
-    eval_through: int = 0     # last day already scored - never score a day twice
-    info_through: int = 0     # latest day whose outcome the model has learned
+    eval_through: int = 0
+    info_through: int = 0
 
     def to_dict(self) -> dict:
         return self.__dict__.copy()
@@ -484,9 +393,6 @@ class TrackRecord:
                     "verdict_text": "Not enough history to judge this model yet."}
         mean_ic = self.ic_sum / self.dates
         var = max(self.ic_sq_sum / self.dates - mean_ic * mean_ic, 1e-12)
-        # Consecutive days share (horizon-1) days of their forward window, so
-        # they are not independent. Deflate the sample size accordingly -
-        # otherwise the t-stat overstates confidence by roughly √horizon.
         effective_n = self.dates / horizon
         t_stat = mean_ic / math.sqrt(var) * math.sqrt(effective_n) if effective_n > 0 else 0.0
         if effective_n < 10:
@@ -509,12 +415,7 @@ class TrackRecord:
         }
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Agent state + walk-forward learning
-# ──────────────────────────────────────────────────────────────────────────
-
 class AgentState:
-    """Per-horizon learner, per-symbol learning cursor, and track record."""
 
     def __init__(self) -> None:
         self.learners: dict[int, BanditLearner] = {}
@@ -556,23 +457,12 @@ class AgentState:
 
 
 def learn(state: AgentState, series: list[SymbolSeries], horizon: int) -> dict:
-    """Walk-forward replay with delayed rewards. Mutates `state`.
-
-    Day by day: (1) release every sample whose reward has matured by that
-    day and learn from it, then (2) predict the day's cross-section with
-    the model as it stands - scoring those predictions only if the day is
-    newer than anything previously scored. Returns run statistics.
-    """
     learner = state.learner(horizon)
     record = state.record(horizon)
     cursors = state.learned_until.setdefault(horizon, {})
     prior_cursors = dict(cursors)
-    # A day can only be scored honestly if the model knew nothing that
-    # happened on or after it - so never score anything at or before the
-    # newest outcome learned in an earlier run.
     eval_from = max(record.eval_through, record.info_through)
 
-    # Raw risk-adjusted forward rewards and per-date cross-sections.
     by_date: dict[int, list[tuple[SymbolSeries, int, float]]] = {}
     release_day: dict[int, int] = {}
     for s in series:
@@ -599,23 +489,20 @@ def learn(state: AgentState, series: list[SymbolSeries], horizon: int) -> dict:
     progress = {"next": 0, "learned": 0}
 
     def release_until(day: float) -> None:
-        """Learn every sample group whose reward has matured by `day`."""
         while progress["next"] < len(pending) and release_day[pending[progress["next"]]] <= day:
             sample_day = pending[progress["next"]]
             rows = by_date[sample_day]
             fresh = [
                 (s, s.features[i], reward)
                 for (s, i, _), reward in zip(rows, excess(rows))
-                if sample_day > prior_cursors.get(s.symbol, -1)  # skip what earlier runs learned
+                if sample_day > prior_cursors.get(s.symbol, -1)
             ]
-            # Score the batch with the model as it was *before* seeing it, so
-            # the uncertainty estimate is calibrated on genuine forecast errors.
             if fresh and learner.samples >= DIM:
                 for _, x, reward in fresh:
-                    mean, _ = learner.predict(x)  # type: ignore[arg-type]
+                    mean, _ = learner.predict(x)
                     learner.record_error(reward - mean, sample_day)
             for s, x, reward in fresh:
-                learner.update(x, reward, sample_day)  # type: ignore[arg-type]
+                learner.update(x, reward, sample_day)
                 cursors[s.symbol] = max(cursors.get(s.symbol, -1), sample_day)
                 progress["learned"] += 1
             if fresh:
@@ -624,22 +511,18 @@ def learn(state: AgentState, series: list[SymbolSeries], horizon: int) -> dict:
 
     scored = 0
     for day in eval_days:
-        # (1) learn everything whose outcome is known by `day`.
         release_until(day)
 
-        # (2) out-of-sample scoring of today's cross-section.
         if day <= eval_from or learner.samples < 200:
             continue
         rows = by_date[day]
         if len(rows) < 3:
             continue
-        predicted = [learner.predict(s.features[i])[0] for s, i, _ in rows]  # type: ignore[arg-type]
+        predicted = [learner.predict(s.features[i])[0] for s, i, _ in rows]
         record.add(predicted, excess(rows))
         record.eval_through = max(record.eval_through, day)
         scored += 1
 
-    # Every remaining reward has matured by the end of the data - learn them
-    # too, so the live suggestion uses the most recent evidence available.
     release_until(math.inf)
     learned = progress["learned"]
 
@@ -648,12 +531,7 @@ def learn(state: AgentState, series: list[SymbolSeries], horizon: int) -> dict:
             "total_samples": learner.samples}
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Suggestions
-# ──────────────────────────────────────────────────────────────────────────
-
 def _cap_weights(raw: dict[str, float], cap: float) -> dict[str, float]:
-    """Normalise to sum ≤ 1 with no position above `cap`; the rest is cash."""
     total = sum(raw.values())
     if total <= 0:
         return {}
@@ -668,7 +546,7 @@ def _cap_weights(raw: dict[str, float], cap: float) -> dict[str, float]:
         free = {k: w for k, w in weights.items() if k not in over and w < cap}
         free_total = sum(free.values())
         if free_total <= 0:
-            break  # nowhere left to put it - stays in cash
+            break
         for k, w in free.items():
             weights[k] = w + excess * w / free_total
     return {k: round(w, 4) for k, w in weights.items() if w > 0}
@@ -696,7 +574,6 @@ def suggest(
     top: int = 5,
     risk: str = "medium",
 ) -> dict:
-    """Rank the latest cross-section pessimistically and size positions."""
     profile = RISK_PROFILES.get(risk, RISK_PROFILES["medium"])
     learner = state.learner(horizon)
     track = state.record(horizon).summary(horizon)
@@ -716,9 +593,7 @@ def suggest(
             "as_of": time.strftime("%Y-%m-%d", time.gmtime(s.days[last] * SECONDS_PER_DAY)),
             "last_close": round(s.closes[last], 4),
             "expected_return_pct": round((math.exp(mean * scale) - 1) * 100, 2),
-            # How unsure the model is about its own estimate (shrinks with data)...
             "model_uncertainty_pct": round((math.exp(std * scale) - 1) * 100, 2),
-            # ...versus how much the actual outcome typically scatters around it.
             "typical_outcome_range_pct": round((math.exp(learner.noise_std * scale) - 1) * 100, 2),
             "conservative_return_pct": round((math.exp(score * scale) - 1) * 100, 2),
             "annual_volatility_pct": round(s.ann_vol[last] * 100, 1),
@@ -770,18 +645,7 @@ def suggest(
     }
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Tamper-evident persistence
-# ──────────────────────────────────────────────────────────────────────────
-
 class ModelStore:
-    """Load/save AgentState as JSON signed with HMAC-SHA256.
-
-    A model file that has been edited, truncated or swapped is rejected and
-    the agent starts fresh - a poisoned model must never silently drive
-    investment suggestions. Writes are atomic (temp file + rename) and the
-    file is created owner-read/write only.
-    """
 
     def __init__(self, path: str | os.PathLike | None, secret: str):
         self.path = Path(path) if path else None
@@ -822,27 +686,14 @@ class ModelStore:
                     os.unlink(tmp)
             return True
         except OSError as exc:
-            # Read-only filesystems (e.g. serverless) just keep the model in memory.
             logger.warning(json.dumps({"event": "ai_model_save_failed", "error": type(exc).__name__}))
             return False
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Multi-horizon ensemble
-# ──────────────────────────────────────────────────────────────────────────
 
 _CONVICTION_ORDER = {"high": 3, "medium": 2, "low": 1, "none": 0}
 
 
 def consensus(results: dict[int, dict]) -> list[dict]:
-    """Combine independent 5/10/20-day agents into one conviction view.
-
-    Each horizon has its own learner and its own out-of-sample record, so
-    they are partly independent opinions. A horizon only gets a vote if its
-    own track record shows an edge; a symbol earns high conviction when at
-    least two proven horizons independently rate it favourable (positive
-    *pessimistic* score) and none of them rates it unfavourable.
-    """
     proven = {h: r for h, r in results.items()
               if r.get("track_record", {}).get("verdict") in ("edge", "weak_edge")}
     by_symbol: dict[str, dict] = {}
@@ -869,7 +720,7 @@ def consensus(results: dict[int, dict]) -> list[dict]:
         elif fav >= 1 and unfav == 0:
             conviction = "medium"
         elif fav >= 1:
-            conviction = "low"   # horizons disagree
+            conviction = "low"
         else:
             conviction = "none"
         entry["conviction"] = conviction
@@ -879,13 +730,7 @@ def consensus(results: dict[int, dict]) -> list[dict]:
     return out
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Merging (full-market training in batches)
-# ──────────────────────────────────────────────────────────────────────────
-
 def _merge_learner(a: BanditLearner, b: BanditLearner) -> BanditLearner:
-    """Exact combination: evidence is recency-weighted relative to a common
-    reference day, then the sufficient statistics simply add."""
     out = BanditLearner(a.dim, a.ridge, a.half_life_days)
     ref = max(a.ref_day, b.ref_day)
     out.ref_day = ref
@@ -903,8 +748,6 @@ def _merge_learner(a: BanditLearner, b: BanditLearner) -> BanditLearner:
 
 
 def merge_states(base: AgentState, other: AgentState) -> AgentState:
-    """Combine two agents trained on *disjoint* sets of instruments (e.g. two
-    batches of the NSE universe) into one, as if trained together."""
     merged = AgentState()
     for h in set(base.learners) | set(other.learners):
         la, lb = base.learners.get(h), other.learners.get(h)

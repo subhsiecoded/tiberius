@@ -5,13 +5,6 @@ from textual.widgets import DataTable, Static
 
 
 class WatchlistPanel(Vertical):
-    """A live-updating DataTable of symbol / last price / %change. Column
-    keys are assigned explicitly ("sym"/"last"/"chg") because DataTable's
-    auto-generated keys from add_columns() are opaque objects, not the
-    label text - verified directly against the installed Textual version
-    rather than assumed from the docs, since that assumption would have
-    made every update_cell call silently fail.
-    """
 
     class SymbolSelected(Message):
         def __init__(self, symbol: str) -> None:

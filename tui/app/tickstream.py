@@ -14,12 +14,6 @@ OnStatus = Callable[[str], Awaitable[None]]
 
 
 class TickStream:
-    """Public WS connection (no auth - matches the backend's public
-    /ws/ticks). Reconnects with exponential backoff on drop, and treats a
-    missed server heartbeat (sent every 15s) as a dead connection even if
-    the transport hasn't noticed yet - the same logic the web client used,
-    just in asyncio instead of browser WebSocket callbacks.
-    """
 
     def __init__(self, symbols: list[str] | None = None):
         self._wanted: set[str] = set(_clean_symbols(symbols or []))
@@ -46,7 +40,7 @@ class TickStream:
                 await self._ws.send(json.dumps({"unsubscribe": to_unsub}))
                 self._subscribed -= set(to_unsub)
         except ConnectionClosed:
-            pass  # the main run loop's reconnect handles this
+            pass
 
     def stop(self) -> None:
         self._stopped = True
@@ -68,11 +62,11 @@ class TickStream:
                         timeout = config.HEARTBEAT_TIMEOUT_SECONDS - (time.time() - self._last_heartbeat)
                         if timeout <= 0:
                             await on_status("stale")
-                            break  # force a reconnect
+                            break
                         try:
                             raw = await asyncio.wait_for(ws.recv(), timeout=timeout)
                         except asyncio.TimeoutError:
-                            continue  # loop back and re-check the heartbeat deadline
+                            continue
                         msg = json.loads(raw)
                         if msg.get("type") == "heartbeat":
                             self._last_heartbeat = time.time()
@@ -80,7 +74,7 @@ class TickStream:
                             await on_tick(msg)
             except (ConnectionClosed, OSError) as exc:
                 await on_status("reconnecting")
-                _ = exc  # transient - just retry
+                _ = exc
             finally:
                 self._ws = None
 

@@ -103,8 +103,6 @@ function parseCommand(raw) {
     const verb = parts[0].toLowerCase();
     const known = new Set(["add", "watch", "rm", "remove", "unwatch", "select", "sel", "search", "find", "india", "movers", "india-movers", "screener", "nse", "news", "interval", "int", "ai-suggest", "ai", "ask", "research", "deep", "chat", "briefing", "profile", "ipo", "ipos", "board", "dashboard", "terminal", "quit", "exit", "help", "?"]);
     if (!known.has(verb)) {
-        // Plain-language input ("which bank stock should I buy?") goes to the
-        // advisor; a single unknown token is still treated as a ticker.
         if (parts.length >= 3 || /\?\s*$/.test(raw))
             return { verb: "ask", args: parts };
         return { verb: "select", args: [parts[0].toUpperCase()] };
@@ -113,16 +111,12 @@ function parseCommand(raw) {
     return { verb, args: parts.slice(1).map((value) => keepCase.includes(verb) ? value : value.toUpperCase()) };
 }
 const AI_KEYWORDS = new Set(["india", "nse", "watchlist", "wl"]);
-// `ai-suggest tcs.ns infy.ns` is a symbol list; `ai-suggest I have 2 lakh, what should I buy`
-// is a question for the advisor. Lower-case plain words or a question mark mean prose.
 function looksLikeQuestion(args) {
     return args.some((token) => /[?"]/.test(token))
         || args.some((token) => /^[a-z][a-z',]*$/.test(token) && !AI_KEYWORDS.has(token));
 }
 const AI_HORIZONS = ["5", "10", "20"];
 const AI_RISKS = ["low", "medium", "high"];
-// `ai-suggest [india] [SYMBOLS...] [h=5|10|20] [risk=low|medium|high] [top=N]`
-// With no symbols and no `india`, the browser watchlist is the universe.
 function parseAiArgs(args, watchlist) {
     const options = { horizon: "10", risk: "medium", top: "5", universe: "custom", symbols: [] };
     const errors = [];
@@ -149,8 +143,6 @@ function parseAiArgs(args, watchlist) {
     return { options, errors };
 }
 const PROFILE_KEY = "tiberius.advisor.profile.v1";
-// Browser storage can be unavailable (private mode, blocked storage); the
-// advisor then simply works without remembering the profile.
 function readStored(key, fallback) {
     if (typeof window === "undefined") return fallback;
     try {
@@ -161,7 +153,6 @@ function readStored(key, fallback) {
     }
 }
 const CHAT_KEY = "tiberius.chat.v1";
-// Event-handler helpers kept outside the component (render must stay pure).
 let turnSequence = 0;
 function nextTurnId() {
     turnSequence += 1;
@@ -170,7 +161,6 @@ function nextTurnId() {
 function clockMs() {
     return typeof performance !== "undefined" ? performance.timeOrigin + performance.now() : 0;
 }
-// The conversation survives a page refresh but stays in this browser tab only.
 function readSession(key, fallback) {
     if (typeof window === "undefined") return fallback;
     try {
@@ -191,7 +181,6 @@ function writeStored(key, value) {
         if (value === null || (typeof value === "object" && !Object.keys(value).length)) window.localStorage.removeItem(key);
         else window.localStorage.setItem(key, JSON.stringify(value));
     } catch {
-        // ignore - storage is a convenience only
     }
 }
 function calculateIndicators(candles) {
@@ -223,7 +212,6 @@ function calculateIndicators(candles) {
     };
 }
 
-// IST trading session from the clock (exchange holidays aside) - decides how often prices are polled.
 export function marketSession(now = new Date()) {
     const ist = new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60000);
     const day = ist.getDay();
@@ -239,7 +227,6 @@ function candleSeconds(ts) {
     const parsed = Date.parse(ts);
     return Number.isFinite(parsed) ? parsed / 1000 : NaN;
 }
-// Fold the live price into the chart: extend the current bar, or open a new one when its period has passed.
 export function withLiveBar(candles, quote, interval) {
     const last = candles.at(-1);
     const ltp = Number(quote?.ltp);
@@ -250,7 +237,6 @@ export function withLiveBar(candles, quote, interval) {
     if (!Number.isFinite(lastStart) || quoteTs < lastStart) return candles;
     if (quoteTs < lastStart + step || step >= 86400) {
         if (step >= 86400 && quoteTs >= lastStart + step && marketSession() !== "closed") {
-            // A new trading day the history hasn't caught up with yet: start today's bar from the quote.
             const open = Number(quote.open) || ltp;
             return [...candles, { ts: new Date(quoteTs * 1000).toISOString(), open, high: Math.max(Number(quote.high) || ltp, ltp), low: Math.min(Number(quote.low) || ltp, ltp), close: ltp, volume: Number(quote.volume) || 0 }];
         }
@@ -263,7 +249,6 @@ export function withLiveBar(candles, quote, interval) {
     return [...candles, { ts: new Date(start * 1000).toISOString(), open: ltp, high: ltp, low: ltp, close: ltp, volume: 0 }];
 }
 function formatUtcTime(date) {
-    // Indian markets run on IST, so that is the clock the header shows.
     return `${date.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false })} IST`;
 }
 function formatMarketDate(value) {
@@ -460,8 +445,6 @@ export default function Terminal() {
         const requestId = ++chartRequestId.current;
         setBusy(true);
         try {
-            // Only fetch OHLC once. All four indicators are deterministic
-            // calculations over the same candles and do not need a second Yahoo request.
             const history = await api(`market/candles/${encodeURIComponent(selected)}?interval=${interval}`);
             if (requestId !== chartRequestId.current) return;
             if (!Array.isArray(history)) throw new Error("The market API returned an invalid candle payload");
@@ -472,8 +455,6 @@ export default function Terminal() {
         }
         catch (error) {
             if (requestId !== chartRequestId.current) return;
-            // Keep the last valid chart on intermittent provider failures.
-            // The header status/inline feedback is less disruptive than a toast on every poll.
             const message = error instanceof Error ? error.message : "Unable to load chart";
             setFeedback(`[chart] showing last available snapshot · ${message}`);
         }
@@ -481,8 +462,6 @@ export default function Terminal() {
             if (requestId === chartRequestId.current) setBusy(false);
         }
     }, [selected, interval]);
-    // Prices: when the WebSocket stream is up it pushes ticks and this is only a slow safety net;
-    // otherwise (serverless hosting has no WebSockets) poll - every second while the market is open.
     const streaming = status === "live";
     useEffect(() => {
         let timer;
@@ -491,7 +470,6 @@ export default function Terminal() {
             if (!alive) return;
             if (!document.hidden) await refreshQuotes();
             const session = marketSession();
-            // With the board open, it already streams indices and the Nifty 50 every second; the watchlist can relax.
             const wait = streaming ? 60000 : session === "open" ? (boardOpen ? 3000 : 1000) : session === "pre-open" ? 2000 : 15000;
             if (alive) timer = window.setTimeout(loop, wait);
         };
@@ -502,7 +480,6 @@ export default function Terminal() {
     }, [refreshQuotes, streaming, boardOpen]);
     useEffect(() => {
         void refreshChart();
-        // Intraday bars come from history every 15 s in market hours; the live price moves the last bar in between.
         const intraday = !["1d", "1w"].includes(interval);
         const id = window.setInterval(() => void refreshChart(), intraday && marketSession() === "open" ? 15000 : 60000);
         return () => window.clearInterval(id);
@@ -572,8 +549,6 @@ export default function Terminal() {
                     const message = typeof config.detail === "string" ? config.detail : `Live-stream setup failed (${response.status})`;
                     setStatus("error");
                     setFeedback(`[live stream] ${message}`);
-                    // 4xx/503 from the ticket route indicate an auth or deployment
-                    // configuration problem. Repeating the same request cannot fix it.
                     if (response.status < 500 || response.status === 503) {
                         permanentlyBlocked = true;
                         return;
@@ -629,7 +604,6 @@ export default function Terminal() {
                     lastHeartbeat = Date.now();
                     setStatus("live");
                     try {
-                        // board: the server pushes the whole market board at the live pace - no polling while connected
                         candidate.send(JSON.stringify({ subscribe: wantedSymbols.current, board: true }));
                     } catch {
                         candidate.close(4000, "subscription send failed");
@@ -655,7 +629,6 @@ export default function Terminal() {
                             }));
                         }
                     } catch {
-                        // Invalid provider frames are isolated from the React render cycle.
                     }
                 };
                 candidate.onerror = () => {
@@ -668,9 +641,6 @@ export default function Terminal() {
                     if (cancelled || manualDisconnect.current) return;
 
                     if ([1002, 1003, 1007, 1008].includes(event.code)) {
-                        // A policy close is permanent until backend configuration is
-                        // corrected. Stop reconnecting and keep the UI in a quiet
-                        // degraded state instead of generating repeated popups.
                         permanentlyBlocked = true;
                         setStatus("error");
                         const reason = event.reason || "The backend rejected this WebSocket handshake.";
@@ -763,7 +733,6 @@ export default function Terminal() {
                 setQuotes((current) => ({ ...current, [symbol]: quote }));
             }
             catch {
-                // The chart request provides the visible error when the symbol is invalid.
             }
         }
     }
@@ -878,7 +847,6 @@ export default function Terminal() {
             if (settled.length) window.sessionStorage.setItem(CHAT_KEY, JSON.stringify(settled));
             else window.sessionStorage.removeItem(CHAT_KEY);
         } catch {
-            // storage unavailable - the chat simply won't survive a refresh
         }
     }, [chatTurns]);
     function openAdvisor(view = "chat") {
@@ -1370,7 +1338,7 @@ function IpoList({ payload }) {
               </article>)}
             </section>;
         })}
-      <p className="ipo-source">Source: {({ upstox: "Upstox", nse: "NSE" })[String(payload?.source).toLowerCase()] || "exchange feeds"}. Read the red herring prospectus (RHP) before applying, and ask Tiberius AI to walk you through any issue.</p>
+      <p className="ipo-source">Source: {({ exchange: "exchange data", nse: "NSE" })[String(payload?.source).toLowerCase()] || "exchange feeds"}. Read the red herring prospectus (RHP) before applying, and ask Tiberius AI to walk you through any issue.</p>
     </div>;
 }
 function NotificationCenter({ notices, onDismiss }) {
@@ -1405,7 +1373,7 @@ function IndiaList({ payload, onSelect }) {
     const items = payload?.results || [];
     if (!items.length)
         return <div className="side-empty">No NSE equities match. Try a company name, such as Reliance.</div>;
-    return <div className="side-list"><div className="side-meta">{payload?.total || 0} NSE EQUITIES · FIRST {items.length}</div>{items.map((item) => <button key={item.symbol} onClick={() => onSelect(item.yahoo_symbol || item.symbol)}><b>{item.symbol}</b><span>{item.name || ""}</span><small>{item.yahoo_symbol || item.series || "NSE"}</small></button>)}</div>;
+    return <div className="side-list"><div className="side-meta">{payload?.total || 0} NSE EQUITIES · FIRST {items.length}</div>{items.map((item) => <button key={item.symbol} onClick={() => onSelect(item.ticker || item.symbol)}><b>{item.symbol}</b><span>{item.name || ""}</span><small>{item.ticker || item.series || "NSE"}</small></button>)}</div>;
 }
 function MoversList({ items, onSelect }) {
     if (!items.length)
@@ -1510,7 +1478,7 @@ function ScreenerOverlay({ payload, category, rows, filter, live, busy, onFilter
     const names = { gainers: "Top gainers", losers: "Top losers", active: "Most active by volume", turnover: "Highest turnover", "unusual-volume": "Unusual volume", all: "All quoted NSE equities" };
     return <div className="overlay-backdrop screener-backdrop"><section className="screener-window">
     <div className="overlay-title"><b>NSE screener: {names[category]}</b><button onClick={onClose}>Close</button></div>
-    <div className="screener-meta"><span>{meta.quote_count || 0} of {meta.universe_total || 0} symbols quoted</span><span>{meta.coverage_pct ?? 0}% coverage</span><span>Scanned {scanned} UTC</span><span>Up {meta.advancers ?? 0}, down {meta.decliners ?? 0}, flat {meta.unchanged ?? 0}</span><span>Prices are a Yahoo Finance snapshot, not exchange-certified live data.</span></div>
+    <div className="screener-meta"><span>{meta.quote_count || 0} of {meta.universe_total || 0} symbols quoted</span><span>{meta.coverage_pct ?? 0}% coverage</span><span>Scanned {scanned} UTC</span><span>Up {meta.advancers ?? 0}, down {meta.decliners ?? 0}, flat {meta.unchanged ?? 0}</span><span>Prices are a market snapshot, not exchange-certified live data.</span></div>
     <div className="screener-tools"><input value={filter} onChange={(event) => onFilter(event.target.value)} placeholder="Filter by symbol or company"/><div className="screener-actions">{CATEGORIES.map((value) => <button key={value} className={value === category ? "active" : ""} onClick={() => onCategory(value)}>{value === "unusual-volume" ? "UNUSUAL" : value.toUpperCase()}</button>)}<button onClick={onRefresh} disabled={busy}>{busy ? "Scanning…" : "↻ REFRESH"}</button><button onClick={onLive}>{live ? "Ⅱ PAUSE" : "▶ LIVE"}</button></div></div>
     <div className="screener-table-wrap"><table className="screener-table"><thead><tr><th>#</th><th>Symbol</th><th>Company</th><th>LTP ₹</th><th>Chg %</th><th>Volume</th><th>Turnover ₹</th><th>RVOL</th><th>Actions</th></tr></thead><tbody>
       {rows.map((row, index) => <tr key={`${row.symbol}-${index}`}><td data-label="#">{index + 1}</td><td data-label="Symbol"><button className="table-symbol" onClick={() => onSelect(row)}>{row.nse_symbol || row.symbol}</button></td><td data-label="Company" className="company-cell">{row.name || "—"}</td><td data-label="LTP ₹">{number(row.ltp)}</td><td data-label="Chg %" className={Number(row.change_pct || 0) >= 0 ? "positive" : "negative"}>{Number(row.change_pct || 0) >= 0 ? "+" : ""}{number(row.change_pct)}%</td><td data-label="Volume">{compact(row.volume)}</td><td data-label="Turnover ₹">{compact(row.turnover)}</td><td data-label="RVOL">{number(row.relative_volume)}</td><td data-label="Actions" className="row-actions"><button onClick={() => onDetails(row)}>Detail</button><button onClick={() => onWatch(row)}>Watch</button></td></tr>)}
@@ -1522,5 +1490,5 @@ function ScreenerOverlay({ payload, category, rows, filter, live, busy, onFilter
 function DetailOverlay({ row, onClose, onSelect, onWatch }) {
     const up = Number(row.change_pct || 0) >= 0;
     return <div className="overlay-backdrop detail-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget)
-        onClose(); }}><section className="detail-window"><div className="overlay-title"><b>{row.symbol} quote</b><button onClick={onClose}>Close</button></div><h2>{row.name || row.symbol}</h2><div className="detail-price">₹{number(row.ltp)} <span className={up ? "positive" : "negative"}>{up ? "+" : ""}{number(row.change_pct)}%</span></div><div className="detail-stats"><div><small>Volume</small><b>{compact(row.volume)}</b></div><div><small>Turnover (indicative)</small><b>₹{compact(row.turnover)}</b></div><div><small>Relative volume</small><b>{number(row.relative_volume)}×</b></div><div><small>NSE series</small><b>{row.series || "EQ"}</b></div></div><p className="detail-disclaimer">Market data is a Yahoo Finance snapshot. Turnover and relative volume are indicative screening metrics, not exchange-certified figures or trading signals.</p><div className="detail-actions"><button onClick={onWatch}>Add to watchlist</button><button className="primary" onClick={onSelect}>Open chart</button></div></section></div>;
+        onClose(); }}><section className="detail-window"><div className="overlay-title"><b>{row.symbol} quote</b><button onClick={onClose}>Close</button></div><h2>{row.name || row.symbol}</h2><div className="detail-price">₹{number(row.ltp)} <span className={up ? "positive" : "negative"}>{up ? "+" : ""}{number(row.change_pct)}%</span></div><div className="detail-stats"><div><small>Volume</small><b>{compact(row.volume)}</b></div><div><small>Turnover (indicative)</small><b>₹{compact(row.turnover)}</b></div><div><small>Relative volume</small><b>{number(row.relative_volume)}×</b></div><div><small>NSE series</small><b>{row.series || "EQ"}</b></div></div><p className="detail-disclaimer">Market data is a market snapshot. Turnover and relative volume are indicative screening metrics, not exchange-certified figures or trading signals.</p><div className="detail-actions"><button onClick={onWatch}>Add to watchlist</button><button className="primary" onClick={onSelect}>Open chart</button></div></section></div>;
 }

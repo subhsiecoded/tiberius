@@ -1,17 +1,3 @@
-"""Extra data sources for Tiberius AI, so it can answer anything about the market.
-
-- Company fundamentals, profile, results dates and corporate actions (Yahoo).
-- Mutual funds: search, NAV history analysis, best-in-category (mfapi.in, free).
-- Option chains with PCR, max pain, OI walls and expected move (Upstox, with the
-  NSE website as a best-effort fallback).
-- Exchange holidays (Upstox).
-- The market's pulse: what is moving today and why (board + headlines).
-- General web lookup (DuckDuckGo + Wikipedia) for everything else.
-
-Every function returns plain dicts and raises on failure; callers decide how to
-degrade. Short in-process caches keep repeat questions fast.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,6 +12,7 @@ from urllib.parse import quote, unquote
 import httpx
 
 from app.config import get_settings
+from app.services import branding
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/126.0 Safari/537.36", "Accept-Language": "en-IN,en;q=0.9"}
@@ -46,7 +33,6 @@ def _store(key: str, value):
 
 
 def _raw(node):
-    """Yahoo wraps numbers as {"raw": 1.2, "fmt": "1.2"}."""
     if isinstance(node, dict):
         node = node.get("raw")
     if isinstance(node, (int, float)) and not isinstance(node, bool) and math.isfinite(node):
@@ -54,9 +40,6 @@ def _raw(node):
     return None
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Company fundamentals, profile and corporate actions (Yahoo)
-# ──────────────────────────────────────────────────────────────────────────
 SUMMARY_MODULES = "assetProfile,financialData,defaultKeyStatistics,summaryDetail,calendarEvents,price"
 
 
@@ -64,7 +47,7 @@ async def company_profile(symbol: str) -> dict:
     key = f"profile:{symbol}"
     if (hit := _cached(key, 6 * 3600)) is not None:
         return hit
-    from app.services import yahoo_client  # session + crumb live there
+    from app.services import yahoo_client
 
     client = yahoo_client._session_client()
     crumb = await yahoo_client._get_crumb()
@@ -149,9 +132,6 @@ def parse_actions(symbol: str, result: dict) -> dict:
             "splits_and_bonus": splits}
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Mutual funds (mfapi.in - AMFI NAVs, free, no key)
-# ──────────────────────────────────────────────────────────────────────────
 MF_BASE = "https://api.mfapi.in/mf"
 MF_CATEGORIES = {
     "flexi cap": ["flexi cap"], "large cap": ["large cap", "bluechip"], "mid cap": ["mid cap", "midcap"],
@@ -199,7 +179,6 @@ def prefer_direct_growth(rows: list[dict]) -> list[dict]:
 
 
 def nav_analysis(navs: list[tuple[date, float]]) -> dict:
-    """navs oldest first. Returns CAGR by window, volatility, worst fall, rolling consistency."""
     if len(navs) < 30:
         return {}
     last_d, last_v = navs[-1]
@@ -260,7 +239,6 @@ def mf_score(f: dict) -> float | None:
 
 
 AMFI_NAV_URL = "https://portal.amfiindia.com/spages/NAVAll.txt"
-# AMFI category text for each category the AI understands (matched as a substring).
 AMFI_CATEGORY = {
     "flexi cap": "flexi cap fund", "large cap": "large cap fund", "mid cap": "mid cap fund", "small cap": "small cap fund",
     "multi cap": "multi cap fund", "large and mid cap": "large & mid cap fund", "elss": "elss", "value": "value fund",
@@ -273,7 +251,6 @@ AMFI_CATEGORY = {
 
 
 def parse_amfi(text: str) -> list[dict]:
-    """AMFI's NAVAll.txt -> active schemes with category, fund house, plan and option."""
     rows, category, house = [], "", ""
     for raw in text.splitlines():
         line = raw.strip()
@@ -287,10 +264,10 @@ def parse_amfi(text: str) -> list[dict]:
                 house = line
             continue
         f = line.split(";")
-        if len(f) >= 8:      # code;isin;isin;name;plan;option;nav;date
+        if len(f) >= 8:
             code, name, plan, option, nav, day = f[0], f[3], f[4], f[5], f[6], f[7]
             full = f"{name} - {plan} - {option}"
-        elif len(f) >= 6:    # older format: code;isin;isin;name;nav;date
+        elif len(f) >= 6:
             code, full, nav, day = f[0], f[3], f[4], f[5]
         else:
             continue
@@ -310,7 +287,7 @@ async def amfi_schemes() -> list[dict]:
         response.raise_for_status()
     rows = await asyncio.to_thread(parse_amfi, response.text)
     newest = max((r["date"] for r in rows), default=None)
-    if newest:   # schemes that stopped publishing NAVs are closed or merged
+    if newest:
         rows = [r for r in rows if (newest - r["date"]).days <= 10]
     return _store("amfi", rows)
 
@@ -339,7 +316,7 @@ async def mf_best_in_category(category: str, limit: int = 5) -> dict:
         candidates = category_candidates(await amfi_schemes(), category)
     except (httpx.HTTPError, ValueError):
         candidates = []
-    if not candidates:   # AMFI unreachable: fall back to mfapi's (smaller) name search
+    if not candidates:
         found: dict = {}
         for term in MF_CATEGORIES.get(category, [category])[:2]:
             for r in prefer_direct_growth(await mf_search(term)):
@@ -366,7 +343,6 @@ async def mf_best_in_category(category: str, limit: int = 5) -> dict:
 
 
 async def mf_lookup(query: str) -> dict:
-    """A named fund ('parag parikh flexi cap') -> its best-matching active direct-growth plan, analysed."""
     words = [w for w in re.findall(r"[a-z0-9]+", query.lower())
              if w not in {"fund", "mutual", "the", "of", "plan", "direct", "growth", "nav", "mf"}]
     best = None
@@ -389,9 +365,6 @@ async def mf_lookup(query: str) -> dict:
     return {"query": query, "found": True, "fund": scheme, "other_matches": others}
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Option chains (Upstox; NSE website as a best-effort fallback)
-# ──────────────────────────────────────────────────────────────────────────
 OPTION_UNDERLYINGS = {
     "NIFTY": ("NSE_INDEX|Nifty 50", "NIFTY", True), "BANKNIFTY": ("NSE_INDEX|Nifty Bank", "BANKNIFTY", True),
     "FINNIFTY": ("NSE_INDEX|Nifty Fin Service", "FINNIFTY", True), "MIDCPNIFTY": ("NSE_INDEX|NIFTY MID SELECT", "MIDCPNIFTY", True),
@@ -408,7 +381,6 @@ def underlying_name(text: str) -> str:
 
 
 def chain_analytics(rows: list[dict], spot: float | None, expiry: str | None) -> dict:
-    """rows: [{strike, ce_oi, pe_oi, ce_chg_oi, pe_chg_oi, ce_ltp, pe_ltp, ce_iv, pe_iv, ce_volume, pe_volume}]"""
     rows = sorted((r for r in rows if r.get("strike")), key=lambda r: r["strike"])
     if not rows:
         return {}
@@ -416,7 +388,7 @@ def chain_analytics(rows: list[dict], spot: float | None, expiry: str | None) ->
     pe_oi = sum(r.get("pe_oi") or 0 for r in rows)
     strikes = [r["strike"] for r in rows]
     pain = {}
-    for s in strikes:  # what option writers pay out if expiry settles at s
+    for s in strikes:
         pain[s] = sum(max(0, s - r["strike"]) * (r.get("ce_oi") or 0) + max(0, r["strike"] - s) * (r.get("pe_oi") or 0) for r in rows)
     max_pain = min(pain, key=pain.get)
     atm = min(rows, key=lambda r: abs(r["strike"] - spot)) if spot else rows[len(rows) // 2]
@@ -485,7 +457,7 @@ async def _upstox_chain(name: str, expiry: str | None, token: str) -> dict:
                      "ce_chg_oi": (cm.get("oi") or 0) - (cm.get("prev_oi") or 0), "pe_chg_oi": (pm.get("oi") or 0) - (pm.get("prev_oi") or 0),
                      "ce_iv": cg.get("iv"), "pe_iv": pg.get("iv"), "ce_volume": cm.get("volume"), "pe_volume": pm.get("volume"),
                      "ce_delta": cg.get("delta"), "pe_delta": pg.get("delta")})
-    return {"underlying": name, "source": "Upstox", **chain_analytics(rows, spot, expiry)}
+    return {"underlying": name, "source": "exchange API", **chain_analytics(rows, spot, expiry)}
 
 
 async def _nse_chain(name: str) -> dict:
@@ -525,18 +497,15 @@ async def option_chain(underlying: str = "NIFTY", expiry: str | None = None) -> 
         try:
             return _store(key, await _upstox_chain(name, expiry, token))
         except (httpx.HTTPError, ValueError, KeyError) as exc:
-            errors.append(f"Upstox: {type(exc).__name__}")
+            errors.append(f"exchange API: {type(exc).__name__}")
     try:
         return _store(key, await _nse_chain(name))
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         errors.append(f"NSE: {type(exc).__name__}")
     raise RuntimeError("option chain unavailable (" + "; ".join(errors) + ")"
-                       + ("" if token else " - set UPSTOX_ACCESS_TOKEN for a reliable chain"))
+                       + ("" if token else " - add the exchange data token on the server for a reliable chain"))
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Exchange calendar
-# ──────────────────────────────────────────────────────────────────────────
 async def market_holidays() -> list[dict]:
     if (hit := _cached("holidays", 12 * 3600)) is not None:
         return hit
@@ -560,9 +529,6 @@ def session_on(day: date, holidays: list[dict]) -> dict:
     return {"date": day.isoformat(), "open": True, "why": "regular session 09:15-15:30 IST (pre-open 09:00-09:08)"}
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Today's pulse: what is moving and why
-# ──────────────────────────────────────────────────────────────────────────
 async def news_headlines(query: str, limit: int = 8) -> list[dict]:
     key = f"news:{query}"
     if (hit := _cached(key, 600)) is not None:
@@ -578,7 +544,6 @@ async def news_headlines(query: str, limit: int = 8) -> list[dict]:
 
 
 def pulse_from_board(board: dict) -> dict:
-    """Name the drivers of today's session from the board numbers."""
     by = {r["label"]: r for r in (board.get("headline") or []) + (board.get("global") or []) if r}
     sectors = sorted((s for s in board.get("sectors") or [] if s.get("change_pct") is not None), key=lambda s: -s["change_pct"])
     nifty, vix = by.get("Nifty 50"), by.get("India VIX")
@@ -627,15 +592,12 @@ async def market_pulse(focus: str | None = None) -> dict:
     query = f"{focus} stocks India today" if focus else "Sensex Nifty stock market today"
     try:
         headlines = await news_headlines(query, 8)
-    except (httpx.HTTPError, ValueError, Exception):  # noqa: BLE001 - headlines are a bonus
+    except (httpx.HTTPError, ValueError, Exception):
         headlines = []
     board = await board_task
     return {**pulse_from_board(board), "headlines": headlines, "focus": focus}
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Web lookup for everything else
-# ──────────────────────────────────────────────────────────────────────────
 _TITLE_RE = re.compile(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', re.S)
 _SNIPPET_RE = re.compile(r'class="result__snippet"[^>]*>(.*?)</a>', re.S)
 
@@ -654,7 +616,7 @@ def parse_ddg(page: str, limit: int = 6) -> list[dict]:
         m = re.search(r"uddg=([^&]+)", href)
         url = unquote(m.group(1)) if m else html.unescape(href)
         if not url.startswith("http") or "duckduckgo.com/y.js" in url:
-            continue  # ads
+            continue
         snippet = _SNIPPET_RE.search(block)
         out.append({"title": _strip(text)[:160], "url": url[:300], "snippet": _strip(snippet.group(1) if snippet else "")[:400]})
         if len(out) >= limit:
@@ -690,7 +652,8 @@ async def web_lookup(query: str, limit: int = 6) -> dict:
                     "url": ((data.get("content_urls") or {}).get("desktop") or {}).get("page")}
 
         got = await asyncio.gather(ddg(), wikipedia(), return_exceptions=True)
-    results = got[0] if isinstance(got[0], list) else []
+    results = [r for r in (got[0] if isinstance(got[0], list) else [])
+               if not branding.mentions_vendor(r.get("title"), r.get("url"), r.get("snippet"))]
     wiki = got[1] if isinstance(got[1], dict) else None
     if not results and not wiki:
         raise RuntimeError("web lookup returned nothing")

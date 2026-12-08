@@ -1,12 +1,3 @@
-"""Map Tiberius symbols (Yahoo style: RELIANCE.NS, RELIANCE.BO, ^NSEI) to
-Upstox instrument keys (NSE_EQ|INE002A01018, BSE_INDEX|SENSEX, ...).
-
-Upstox publishes its instrument master every morning as gzipped JSON. The
-NSE and BSE files include every futures and options contract, so they are
-large: this streams them object by object and keeps only equities and
-indices, then caches the small result on disk for the day.
-"""
-
 from __future__ import annotations
 
 import gzip
@@ -31,8 +22,6 @@ CACHE_FILE = Path(__file__).resolve().parents[3] / "data" / "upstox_instruments.
 
 
 def cache_file() -> Path:
-    """backend/data when it's writable; otherwise the system temp folder.
-    Serverless hosts (Vercel, Lambda) mount the code read-only and allow only /tmp."""
     for folder in (CACHE_FILE.parent, Path(tempfile.gettempdir()) / "tiberius"):
         try:
             folder.mkdir(parents=True, exist_ok=True)
@@ -40,11 +29,9 @@ def cache_file() -> Path:
                 return folder / CACHE_FILE.name
         except OSError:
             continue
-    raise OSError("no writable folder for the Upstox instrument cache")
+    raise OSError("no writable folder for the instrument cache")
 CACHE_HOURS = 20
 
-# Yahoo index symbol -> (segment, names Upstox may use for it). Matched case-insensitively
-# against the master's name and trading_symbol, so a renamed index degrades to "not streamed".
 INDEX_SYMBOLS: dict[str, tuple[str, tuple[str, ...]]] = {
     "^NSEI": ("NSE_INDEX", ("Nifty 50", "NIFTY")),
     "^BSESN": ("BSE_INDEX", ("SENSEX", "S&P BSE SENSEX", "BSE SENSEX")),
@@ -66,7 +53,6 @@ INDEX_SYMBOLS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 
 def iter_json_array(stream: io.BufferedIOBase, chunk_size: int = 1 << 16):
-    """Yield the objects of a top-level JSON array without loading it whole."""
     decoder = json.JSONDecoder()
     buffer = ""
     started = False
@@ -94,7 +80,7 @@ def iter_json_array(stream: io.BufferedIOBase, chunk_size: int = 1 << 16):
                 obj, end = decoder.raw_decode(stripped)
             except json.JSONDecodeError:
                 buffer = stripped
-                break  # need more data
+                break
             yield obj
             buffer = stripped[end:]
         if not chunk:
@@ -102,7 +88,6 @@ def iter_json_array(stream: io.BufferedIOBase, chunk_size: int = 1 << 16):
 
 
 def compact(records) -> dict:
-    """Keep only what's needed to resolve keys: equities by symbol and ISIN, indices by name."""
     nse_eq, bse_eq, bse_isin, indices = {}, {}, {}, []
     for r in records:
         segment = r.get("segment")
@@ -155,7 +140,7 @@ class Resolver:
             row = self.data["bse_eq"].get(base)
             if row:
                 key = row["key"]
-            else:  # BSE trading symbols can differ - fall back to the same company's ISIN
+            else:
                 nse = self.data["nse_eq"].get(base)
                 key = self.data["bse_isin"].get(nse["isin"]) if nse and nse.get("isin") else None
         if key:
@@ -188,7 +173,7 @@ async def _download(client: httpx.AsyncClient, exchanges: tuple[str, ...] = ("NS
             part = compact(iter_json_array(raw))
         tmp.unlink(missing_ok=True)
         records.append(part)
-        logger.info("Upstox %s instruments: %d equities, %d indices", exchange,
+        logger.info("%s instruments: %d equities, %d indices", exchange,
                     len(part["nse_eq"]) + len(part["bse_eq"]), len(part["indices"]))
     merged = {"nse_eq": {}, "bse_eq": {}, "bse_isin": {}, "indices": [], "built_at": time.time()}
     for part in records:
@@ -208,12 +193,10 @@ def _cache_path(exchanges: tuple[str, ...]) -> Path:
 
 
 def current() -> Resolver | None:
-    """Whatever resolver is already in memory (never downloads)."""
     return _resolver or _nse_only
 
 
 async def load_nse(client: httpx.AsyncClient | None = None) -> Resolver:
-    """NSE equities and indices only - a much smaller download, enough for live NSE quotes on serverless hosts."""
     global _nse_only
     if _resolver and time.time() - _resolver.data.get("built_at", 0) < CACHE_HOURS * 3600:
         return _resolver
@@ -243,7 +226,6 @@ async def load_nse(client: httpx.AsyncClient | None = None) -> Resolver:
 
 
 async def load(client: httpx.AsyncClient | None = None, *, force: bool = False) -> Resolver:
-    """The resolver, from today's disk cache when fresh, else downloaded once."""
     global _resolver
     if _resolver and not force and time.time() - _resolver.data.get("built_at", 0) < CACHE_HOURS * 3600:
         return _resolver
@@ -264,13 +246,12 @@ async def load(client: httpx.AsyncClient | None = None, *, force: bool = False) 
             await client.aclose()
     try:
         cache_file().write_text(json.dumps(data, separators=(",", ":")))
-    except OSError as exc:   # a cache is an optimisation - never a reason to stop the feed
-        logger.warning("could not cache Upstox instruments (%s); they stay in memory", exc)
+    except OSError as exc:
+        logger.warning("could not cache instruments (%s); they stay in memory", exc)
     _resolver = Resolver(data)
     return _resolver
 
 
 def set_resolver(resolver: Resolver | None) -> None:
-    """For tests and for reuse after a download elsewhere."""
     global _resolver
     _resolver = resolver

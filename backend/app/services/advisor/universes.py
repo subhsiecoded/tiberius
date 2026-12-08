@@ -1,10 +1,3 @@
-"""Curated NSE universes, ETFs and company-name aliases.
-
-Baskets are liquid large/mid caps per sector, used as research universes -
-not recommendations in themselves. Any ticker that Yahoo no longer serves is
-simply skipped by the research layer, so a stale entry degrades gracefully.
-"""
-
 SECTORS: dict[str, dict] = {
     "it": {
         "label": "IT services",
@@ -77,16 +70,14 @@ SECTORS: dict[str, dict] = {
     },
 }
 
-# Broad large-cap core: used for open-ended "what should I buy" questions
-# and the daily briefing.
 CORE = ["RELIANCE.NS", "HDFCBANK.NS", "ICICIBANK.NS", "INFY.NS", "TCS.NS", "BHARTIARTL.NS",
         "ITC.NS", "LT.NS", "SBIN.NS", "HINDUNILVR.NS", "BAJFINANCE.NS", "KOTAKBANK.NS",
         "AXISBANK.NS", "MARUTI.NS", "SUNPHARMA.NS", "TITAN.NS", "ULTRACEMCO.NS",
         "NTPC.NS", "HCLTECH.NS"]
 
 ETFS = {
-    "core": "NIFTYBEES.NS",      # Nifty 50 index ETF
-    "next50": "JUNIORBEES.NS",   # Nifty Next 50 ETF
+    "core": "NIFTYBEES.NS",
+    "next50": "JUNIORBEES.NS",
     "gold": "GOLDBEES.NS",
     "liquid": "LIQUIDBEES.NS",
 }
@@ -117,7 +108,6 @@ SECTOR_KEYWORDS: dict[str, tuple[str, ...]] = {
     "infra": ("infra", "infrastructure", "capital goods", "cement", "construction", "real estate", "realty"),
 }
 
-# Common names -> NSE tickers (lower-case keys).
 ALIASES: dict[str, str] = {
     "tcs": "TCS.NS", "tata consultancy": "TCS.NS",
     "infosys": "INFY.NS", "infy": "INFY.NS",

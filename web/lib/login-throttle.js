@@ -1,14 +1,5 @@
 import "server-only";
 
-// Brute-force protection for the shared access password.
-//
-// Per client: 5 free attempts, then an exponential lockout (30 s, 60 s,
-// 2 min ... capped at 1 h). Globally: if more than 30 failures arrive within
-// a minute from anywhere, every login is paused for a minute - this caps
-// distributed guessing even when an attacker rotates IPs or spoofs
-// forwarding headers. State is in-memory per server instance, which is a
-// best-effort layer on serverless hosts; the long random password is the
-// primary defence.
 
 const FREE_ATTEMPTS = 5;
 const BASE_LOCK_MS = 30_000;
@@ -40,7 +31,6 @@ function prune(now) {
     }
 }
 
-/** Returns 0 when a login attempt may proceed, else milliseconds to wait. */
 export function lockedFor(key) {
     const now = Date.now();
     prune(now);

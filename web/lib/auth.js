@@ -4,10 +4,6 @@ import { cookies } from "next/headers";
 
 const PRODUCTION = process.env.NODE_ENV === "production";
 
-// `__Host-` cookies are only accepted by browsers when Secure, Path=/ and
-// host-only, so a sibling subdomain or a plain-HTTP response can never plant
-// or overwrite the session. Local http://localhost development cannot use
-// Secure cookies reliably, so it keeps a plain name.
 export const SESSION_COOKIE = PRODUCTION ? "__Host-tiberius_session" : "tiberius_session";
 const SESSION_SECONDS = 60 * 60 * 12;
 const CLOCK_SKEW_SECONDS = 60;
@@ -26,8 +22,6 @@ function rootSecret() {
     return value;
 }
 
-// Independent sub-keys per purpose, so a signature made for one job can
-// never be replayed as a valid value for another.
 function subkey(purpose) {
     return createHmac("sha256", rootSecret()).update(`tiberius:v1:${purpose}`).digest();
 }
@@ -36,9 +30,6 @@ function sign(payload) {
     return createHmac("sha256", subkey("session")).update(payload).digest("base64url");
 }
 
-// Every session is bound to the current access password and an optional
-// version string: rotating TERMINAL_ACCESS_PASSWORD, or bumping
-// TERMINAL_SESSION_VERSION, signs every existing browser out immediately.
 function sessionBinding() {
     const password = process.env.TERMINAL_ACCESS_PASSWORD || "";
     const version = process.env.TERMINAL_SESSION_VERSION || "1";
@@ -51,11 +42,6 @@ function safeEqual(a, b) {
     return left.length === right.length && timingSafeEqual(left, right);
 }
 
-/**
- * Constant-time password check. Both sides are HMAC'd first so the
- * comparison is always 32 bytes vs 32 bytes - neither the password's
- * length nor its prefix leaks through response timing.
- */
 export function verifyAccessPassword(supplied) {
     const configured = process.env.TERMINAL_ACCESS_PASSWORD || "";
     if (!configured)
@@ -121,11 +107,6 @@ export function sessionCookie(value, maxAge = SESSION_SECONDS) {
     };
 }
 
-/**
- * CSRF defence for state-changing requests. Modern browsers attach
- * Sec-Fetch-Site and/or Origin to every POST; anything cross-site (or a
- * request that carries neither header) is refused.
- */
 export function isSameOriginRequest(request) {
     const site = request.headers.get("sec-fetch-site");
     if (site && site !== "same-origin")

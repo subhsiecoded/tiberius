@@ -9,12 +9,8 @@ class Quote(BaseModel):
     ltp: float
     change: float = 0.0
     change_pct: float = 0.0
-    # Equity feeds normally report integer shares; aggregated crypto feeds can
-    # report fractional quote-currency notional. Keep the numeric value intact.
     volume: int | float | None = None
     volume_unit: str | None = None
-    # Top-of-book only, and only present when the upstream feed has it
-    # (mostly US tickers via Yahoo's free quote data) - never fabricated.
     bid: float | None = None
     ask: float | None = None
     bid_size: int | None = None
@@ -23,7 +19,6 @@ class Quote(BaseModel):
     exchange: str | None = None
     source: Literal["poll", "stream"] = "poll"
     ts: datetime
-    # Present when the live exchange feed (Upstox) is streaming this symbol.
     feed: str | None = None
     prev_close: float | None = None
     open: float | None = None

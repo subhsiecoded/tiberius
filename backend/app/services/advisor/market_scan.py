@@ -1,21 +1,3 @@
-"""Whole-market stock selection for Tiberius AI.
-
-Answers "what should I buy" across the entire NSE in three stages, recording
-every decision in the reasoning trace:
-
-1. Breadth - every NSE equity with a live quote (or the nightly trained
-   snapshot) is filtered for liquidity, size and trend, then ranked on a
-   cheap first pass (1-year change, distance from the 200-day average and
-   from the 52-week high). The best ~36 go forward.
-2. Depth - up to five years of daily prices for the shortlist: return over
-   the period the user asked about, volatility, worst fall, multi-year
-   consistency and trend, plus the market-trained quant model. Scored with
-   weights that depend on the user's risk appetite.
-3. Portfolio - picks are taken best-first, but a candidate that moves almost
-   in lockstep with one already chosen (daily-return correlation above 0.75)
-   is skipped, so the list is genuinely diversified.
-"""
-
 from __future__ import annotations
 
 import json
@@ -35,7 +17,6 @@ SHORTLIST = 36
 CORRELATION_LIMIT = 0.75
 TRAINED_SNAPSHOT_MAX_AGE_DAYS = 8
 
-# How much each piece of evidence counts, by risk appetite.
 WEIGHTS = {
     "low": {"risk_adjusted": 0.30, "stability": 0.20, "resilience": 0.20, "consistency": 0.20, "trend": 0.10},
     "medium": {"risk_adjusted": 0.35, "raw": 0.15, "consistency": 0.20, "resilience": 0.15, "trend": 0.15},
@@ -43,8 +24,8 @@ WEIGHTS = {
 }
 WEIGHT_LABELS = {"risk_adjusted": "return per unit of risk", "raw": "raw return", "stability": "low volatility",
                  "resilience": "smallest worst-fall", "consistency": "3-5 year consistency", "trend": "current trend"}
-SIZE_LIMITS = {"low": 150, "medium": 400, "high": 800}            # market-cap rank cut-off when no scope is given
-MIN_TURNOVER = {"low": 1e8, "medium": 1e8, "high": 3e7}           # average daily value traded, ₹
+SIZE_LIMITS = {"low": 150, "medium": 400, "high": 800}
+MIN_TURNOVER = {"low": 1e8, "medium": 1e8, "high": 3e7}
 SCOPE_RANKS = {"nifty50": (1, 50), "largecap": (1, 100), "midcap": (101, 250), "smallcap": (251, 750)}
 
 
@@ -57,7 +38,6 @@ def _num(value) -> float | None:
 
 
 def _rank(values: dict[str, float]) -> dict[str, float]:
-    """0..1 by rank - robust to outliers."""
     ordered = sorted(values, key=lambda k: values[k])
     n = len(ordered)
     return {k: (i / (n - 1) if n > 1 else 0.5) for i, k in enumerate(ordered)}
@@ -76,10 +56,6 @@ def window_key(years: float) -> str:
         return "3y"
     return "5y"
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# The nightly trained snapshot (written by app.training.train_market)
-# ──────────────────────────────────────────────────────────────────────────
 
 def snapshot_path() -> Path:
     path = Path(get_settings().ai_market_snapshot_path)
@@ -100,16 +76,11 @@ def load_trained_snapshot() -> dict | None:
     return data
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Stage 1 - breadth
-# ──────────────────────────────────────────────────────────────────────────
-
 def shortlist(rows: list[dict], q, rs: Reasoning, *, source: str, limit: int = SHORTLIST) -> list[dict]:
     risk = q.risk or "medium"
     lookback = q.lookback_years or 1.0
     total = len(rows)
 
-    # Size: rank everything by market cap (or by trading value if caps are missing).
     capped = sorted((r for r in rows if _num(r.get("market_cap"))), key=lambda r: -_num(r["market_cap"]))
     size_basis = "market cap"
     if len(capped) < len(rows) / 2:
@@ -157,7 +128,6 @@ def shortlist(rows: list[dict], q, rs: Reasoning, *, source: str, limit: int = S
     if not kept:
         return []
 
-    # First-pass score: performance over the window, trend and closeness to the high.
     key = window_key(lookback)
     perf, trend, near_high = {}, {}, {}
     proxy = False
@@ -191,16 +161,12 @@ def shortlist(rows: list[dict], q, rs: Reasoning, *, source: str, limit: int = S
     chosen = kept[:limit]
     rs.add("Shortlisted the strongest",
            f"Ranked those {len(kept):,} on their performance over the last {period(lookback)}"
-           + (" (Yahoo didn't supply that window for every stock, so I used the rise from the 52-week low as a first-pass stand-in)"
+           + (" (the price feed didn't supply that window for every stock, so I used the rise from the 52-week low as a first-pass stand-in)"
               if proxy else "")
            + f", trend versus the {'200' if lookback >= 0.75 else '50'}-day average and closeness to the 52-week high, "
              f"and took the top {len(chosen)} forward for a deep look.")
     return chosen
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Stage 2 - depth
-# ──────────────────────────────────────────────────────────────────────────
 
 def deep_score(symbols: list[str], stats: dict[str, dict], q, rs: Reasoning, quant: dict | None,
                names: dict[str, str] | None = None, extras: dict[str, dict] | None = None) -> list[dict]:
@@ -258,7 +224,6 @@ def deep_score(symbols: list[str], stats: dict[str, dict], q, rs: Reasoning, qua
     else:
         rs.add("Asked the trained quant model", "The quant model didn't respond in time, so the ranking uses price evidence only.")
 
-    # Valuation: price history can't see it, so check P/E and earnings where the quote feed has them.
     extras = extras or {}
     pes = {s: _num(extras.get(s, {}).get("trailing_pe")) for s in metrics}
     pes = {s: v for s, v in pes.items() if v and v > 0}
@@ -308,10 +273,6 @@ def deep_score(symbols: list[str], stats: dict[str, dict], q, rs: Reasoning, qua
     out.sort(key=lambda r: r["score"], reverse=True)
     return out
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Stage 3 - portfolio construction
-# ──────────────────────────────────────────────────────────────────────────
 
 def _correlation(a: list[float], b: list[float]) -> float | None:
     n = min(len(a), len(b))

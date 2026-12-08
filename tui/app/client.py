@@ -48,16 +48,13 @@ class ApiClient:
                 detail = resp.json().get("detail", resp.text)
             except ValueError:
                 detail = resp.text
-            if isinstance(detail, list):  # FastAPI validation errors
+            if isinstance(detail, list):
                 detail = "; ".join(str(item.get("msg", item)) for item in detail)
             raise ApiError(str(detail), status_code=resp.status_code)
         return resp.json()
 
     async def ask(self, prompt: str, history: list[dict] | None = None, profile: dict | None = None,
                   mode: str = "auto") -> dict:
-        """Plain-language question for Tiberius AI. `instant` = built-in engine;
-        `research` = language model + tools (falls back to instant); `auto` =
-        research when the server has it enabled."""
         return await self._post(
             "/api/ai/ask",
             {"prompt": prompt[:4000], "history": history or [], "profile": profile or None, "mode": mode},
@@ -86,7 +83,6 @@ class ApiClient:
         return await self._get("/api/market/movers", category=category)
 
     async def get_india_screener(self, **params) -> dict:
-        """NSE-wide quote scan can take longer than a normal single-symbol request."""
         return await self._get("/api/market/india/screener", _request_timeout=90.0, **params)
 
     async def get_news(self, symbol: str) -> dict:
@@ -99,9 +95,6 @@ class ApiClient:
         return await self._get("/api/instruments/search", q=query)
 
     async def search_india(self, query: str | None = None, limit: int = 20, offset: int = 0) -> dict:
-        """The authoritative NSE equity universe (~2,000 symbols) - not
-        Yahoo's fuzzy search. With no query, pages through the full list.
-        """
         return await self._get("/api/instruments/india", q=query, limit=limit, offset=offset)
 
     async def ai_suggest(
@@ -112,7 +105,6 @@ class ApiClient:
         risk: str = "medium",
         top: int = 5,
     ) -> dict:
-        """Walk-forward learning + ranking can take a while on a new universe."""
         return await self._get(
             "/api/ai/suggest",
             _request_timeout=config.AI_REQUEST_TIMEOUT_SECONDS,

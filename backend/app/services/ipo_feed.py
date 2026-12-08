@@ -1,16 +1,3 @@
-"""Indian IPO calendar - open and upcoming mainboard and SME issues.
-
-Sources, in order:
-1. **Upstox IPO API** (official, documented; set UPSTOX_ACCESS_TOKEN):
-   `GET https://api.upstox.com/v2/ipos?status=open|upcoming|closed|listed`.
-2. **NSE's public IPO data** (no key): the JSON behind nseindia.com's
-   "all upcoming issues" pages. Unofficial and protected by cookies, so it
-   is warmed up like a browser, parsed defensively, and may be blocked from
-   some cloud IPs - which is why the Upstox route comes first.
-
-Everything is normalised into one shape and cached for 30 minutes.
-"""
-
 from __future__ import annotations
 
 import json
@@ -43,8 +30,6 @@ _STATUS_ORDER = {"open": 0, "upcoming": 1, "closed": 2, "listed": 3}
 class IpoUnavailable(Exception):
     pass
 
-
-# ── normalisation ─────────────────────────────────────────────────────────
 
 def _num(value) -> float | None:
     if value is None or value == "":
@@ -108,7 +93,7 @@ def normalise_upstox(row: dict) -> dict:
         "open_date": _date(row.get("bidding_start_date")),
         "close_date": _date(row.get("bidding_end_date")),
         "subscription_x": _num(row.get("total_subscription")),
-        "source": "upstox",
+        "source": "exchange",
     }
 
 
@@ -130,7 +115,6 @@ def normalise_nse(row: dict, today: date | None = None) -> dict | None:
         "industry": row.get("industry") or None,
         "price_min": low,
         "price_max": high,
-        # NSE reports issue size in rupees or shares depending on the page; only trust it when it looks like rupees.
         "issue_size_cr": round(size / 1e7, 2) if size and size > 1e7 else None,
         "open_date": open_date,
         "close_date": close_date,
@@ -147,8 +131,6 @@ def _sort(rows: list[dict]) -> list[dict]:
             dedup[key] = row
     return sorted(dedup.values(), key=lambda r: (_STATUS_ORDER.get(r["status"], 9), r.get("close_date") or r.get("open_date") or "9999"))
 
-
-# ── fetching ──────────────────────────────────────────────────────────────
 
 async def _from_upstox(token: str) -> list[dict]:
     rows: list[dict] = []
@@ -168,7 +150,7 @@ async def _from_upstox(token: str) -> list[dict]:
 async def _from_nse() -> list[dict]:
     rows: list[dict] = []
     async with httpx.AsyncClient(timeout=10.0, headers=_BROWSER, follow_redirects=True) as client:
-        await client.get(NSE_HOME, headers={**_BROWSER, "Accept": "text/html"})  # sets the session cookies
+        await client.get(NSE_HOME, headers={**_BROWSER, "Accept": "text/html"})
         for url in NSE_ENDPOINTS:
             response = await client.get(url, headers={**_BROWSER, "Referer": NSE_HOME})
             response.raise_for_status()
@@ -183,7 +165,6 @@ async def _from_nse() -> list[dict]:
 
 
 async def calendar(force: bool = False) -> dict:
-    """{"ipos": [...], "source": ..., "as_of": ...} - cached for 30 minutes."""
     if not force:
         cached = store.get(CACHE_KEY)
         if cached:
@@ -192,9 +173,9 @@ async def calendar(force: bool = False) -> dict:
     rows, source, errors = [], None, []
     if token:
         try:
-            rows, source = await _from_upstox(token), "Upstox"
+            rows, source = await _from_upstox(token), "exchange"
         except (httpx.HTTPError, ValueError) as exc:
-            errors.append(f"upstox:{type(exc).__name__}")
+            errors.append(f"exchange:{type(exc).__name__}")
     if not rows:
         try:
             rows, source = await _from_nse(), "NSE"

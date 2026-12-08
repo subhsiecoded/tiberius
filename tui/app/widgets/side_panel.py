@@ -1,10 +1,6 @@
 from rich.text import Text
 from textual.widgets import Static
 
-# Pure render functions first - each takes plain data and returns a Rich
-# Text, with no widget/mounting involved, so they're testable on their own
-# without a running Textual app.
-
 
 def render_topbook(symbol: str, quote: dict | None) -> Text:
     text = Text(f"TOP OF BOOK · {symbol}\n", style="bold #00ff41")
@@ -40,11 +36,6 @@ def render_movers(category: str, items: list[dict]) -> Text:
 
 
 def render_india(query: str | None, payload: dict) -> Text:
-    """NSE's own published equity list (see backend/app/services/
-    nse_universe.py), not a fuzzy third-party search - `total` here is
-    the real count of matches (or of the whole exchange, with no query),
-    not just how many are shown on this page.
-    """
     heading = f"NSE INDIA · '{query}'" if query else "NSE INDIA · browse"
     text = Text(f"{heading}\n", style="bold #00ff41")
     results = payload.get("results", [])
@@ -54,7 +45,7 @@ def render_india(query: str | None, payload: dict) -> Text:
         return text
     for item in results[:15]:
         text.append(f"{item['symbol']:<12}", style="#00ff41")
-        text.append(f"{item.get('yahoo_symbol', ''):<14}", style="#006622")
+        text.append(f"{item.get('ticker', ''):<14}", style="#006622")
         text.append(f"{item.get('name', '')}\n", style="#00b030")
     if total > len(results):
         text.append(f"\n({total} total - select a symbol or refine the search to narrow it down)", style="#006622")
@@ -121,9 +112,6 @@ _VERDICT_STYLES = {
 
 
 def render_ai(payload: dict) -> Text:
-    """ai-suggest output: honesty verdict first, then the action, then the
-    ranked universe with weights, expected return and the reasons behind it.
-    """
     horizon = payload.get("horizon_days", "?")
     risk = str(payload.get("risk_profile", "medium")).upper()
     text = Text(f"AI SUGGEST · {horizon}D · {risk} RISK\n", style="bold #00ff41")
@@ -154,10 +142,6 @@ def render_ai(payload: dict) -> Text:
 
 
 class SidePanel(Static):
-    """One panel, several modes (topbook / movers / news), switched by
-    command - keeps the layout simple instead of mounting/unmounting
-    different widgets for each mode.
-    """
 
     def __init__(self, **kwargs):
         super().__init__(id="side-panel", **kwargs)
@@ -192,10 +176,5 @@ class SidePanel(Static):
         self.update(render_ai(payload))
 
     def refresh_if_topbook(self, symbol: str, quote: dict) -> None:
-        """Called on every tick for the selected symbol - only actually
-        re-renders if the side panel is currently showing top-of-book for
-        THIS symbol, so a tick doesn't yank the user out of a movers/news
-        view they asked to see.
-        """
         if self.mode == "topbook" and symbol.upper() == self._last_symbol.upper():
             self.show_topbook(symbol, quote)

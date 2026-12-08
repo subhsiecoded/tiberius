@@ -10,27 +10,17 @@ from app.rate_limit import limiter
 
 router = APIRouter(prefix="/api/trading-mode", tags=["trading-mode"])
 
-# A session is "fresh" if the JWT itself was issued recently - a cheap
-# approximation of step-up auth without building a full MFA/OTP flow.
-# For anything beyond a personal, single-user build, replace this check
-# with a real re-authentication (password or OTP) before issuing the
-# live-trading intent token.
 MAX_SESSION_AGE_FOR_LIVE_SECONDS = 300
 
 
 @router.post("/confirm-live")
-@limiter.limit("5/minute")  # a brute-force attempt against a short-lived token is still an attempt
+@limiter.limit("5/minute")
 async def confirm_live_trading(
     request: Request,
     user: CurrentUser = Depends(get_current_user),
     creds: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     settings: Settings = Depends(get_settings),
 ) -> dict:
-    """Issues a short-lived (5 min) live-trading intent token. The orders
-    router requires this token, separately from the request body's
-    `is_paper` flag, before it will route anything to the real broker -
-    so a leaked session JWT alone can never place a live order.
-    """
     payload = jwt.decode(
         creds.credentials,
         settings.supabase_jwt_secret,

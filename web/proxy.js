@@ -1,9 +1,5 @@
 import { NextResponse } from "next/server";
 
-// Per-request Content-Security-Policy with a fresh nonce. Next.js reads the
-// nonce from the request's CSP header and stamps it on its own scripts, so
-// only scripts this server rendered for this response can execute - an
-// injected <script> or inline handler is refused by the browser.
 
 function webSocketSources() {
     const sources = new Set();
@@ -15,7 +11,6 @@ function webSocketSources() {
                 sources.add(`${url.protocol}//${url.host}`);
         }
         catch {
-            // invalid value - the ws-ticket route reports it to the user
         }
     }
     if (process.env.NODE_ENV !== "production") {
@@ -30,9 +25,7 @@ export function proxy(request) {
     const development = process.env.NODE_ENV === "development";
     const csp = [
         "default-src 'self'",
-        // React needs eval only for dev-mode error overlays.
         `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ""}`,
-        // Inline style attributes are used by the chart; styles cannot run code.
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
         "font-src 'self' data:",

@@ -1,9 +1,5 @@
-"""Shared symbol validation for watchlists, REST routes and WebSocket feeds."""
-
 import re
 
-# Command/category labels must never be treated as Yahoo tickers. This also
-# protects old local watchlist files that may contain an accidental command.
 RESERVED_SYMBOLS = {
     "INDIA-MOVERS", "INDIA", "SCREENER", "NSE", "MOVERS", "GAINERS", "LOSERS",
     "ACTIVE", "TURNOVER", "UNUSUAL-VOLUME", "TOP-GAINERS", "TOP-LOSERS",
@@ -11,8 +7,6 @@ RESERVED_SYMBOLS = {
 }
 _SYMBOL_RE = re.compile(r"^[A-Z0-9^][A-Z0-9.^=_-]{0,31}$")
 
-# A small explicit alias table for common company-name input. Yahoo Finance
-# expects exchange tickers (NVDA), not display names (NVIDIA).
 SYMBOL_ALIASES = {
     "NVIDIA": "NVDA",
     "NVIDIA CORP": "NVDA",

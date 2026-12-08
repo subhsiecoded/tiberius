@@ -1,6 +1,3 @@
-"""The wider research desk: options, funds, portfolio review, today's pulse,
-screens, global markets, the calendar, news and chart levels - all offline."""
-
 import asyncio
 import math
 import random
@@ -12,7 +9,7 @@ from app.services import research_data as rd
 from app.services.advisor import desk, engine, technicals
 from app.services.advisor.reasoning import Reasoning
 
-from tests.test_local_advisor import market  # noqa: F401 - reuse the mocked market fixture
+from tests.test_local_advisor import market
 
 
 def ohlc(n=320, drift=0.0008, seed=3):
@@ -26,7 +23,6 @@ def ohlc(n=320, drift=0.0008, seed=3):
     return out
 
 
-# ── chart levels ───────────────────────────────────────────────────────────
 def test_technical_read_finds_levels_and_trend():
     up = technicals.read(ohlc())
     assert up["bias"] == "bullish" and up["sma50"] > up["sma200"]
@@ -46,7 +42,6 @@ def test_rsi_is_100_with_no_losses():
     assert technicals.rsi([float(i) for i in range(30)]) == 100.0
 
 
-# ── options ───────────────────────────────────────────────────────────────
 def chain_rows():
     return [{"strike": s, "ce_oi": c, "pe_oi": p, "ce_chg_oi": c // 5, "pe_chg_oi": p // 5, "ce_ltp": 80.0, "pe_ltp": 70.0,
              "ce_iv": 12.0, "pe_iv": 14.0} for s, c, p in
@@ -60,7 +55,7 @@ def test_chain_analytics_pcr_max_pain_walls_and_expected_move():
     assert a["resistance_call_oi"][0]["strike"] == 25200 and a["support_put_oi"][0]["strike"] == 24800
     assert a["atm_strike"] == 25000 and a["atm_iv_pct"] == 13.0
     assert 24800 <= a["max_pain"] <= 25200
-    assert 420 < a["expected_move_1sd"] < 520       # 25020 * 13% * sqrt(7.5/365) ≈ 466
+    assert 420 < a["expected_move_1sd"] < 520
     assert a["expected_range_1sd"][0] < 25020 < a["expected_range_1sd"][1]
 
 
@@ -83,7 +78,6 @@ def test_options_without_a_chain_still_teaches(market, monkeypatch):
     assert out["intent"] == "options" and "Put-call ratio" in out["answer"]
 
 
-# ── mutual funds ──────────────────────────────────────────────────────────
 def navs(cagr: float, years: float = 6, vol: float = 0.01, seed: int = 1):
     rnd = random.Random(seed)
     start = date.today() - timedelta(days=int(365.25 * years))
@@ -132,11 +126,10 @@ def test_fund_answers_rank_a_category_and_compare_two(market, monkeypatch):
     out = asyncio.run(engine.answer("best flexi cap mutual fund"))
     assert out["intent"] == "fund" and "Alpha Flexi Cap" in out["answer"] and "Direct plans" in out["answer"]
     out = asyncio.run(engine.answer("compare parag parikh flexi cap and hdfc flexi cap"))
-    assert "Parag Parikh Flexi Cap" in out["answer"].split("\n\n")[1]       # the better record is named first
+    assert "Parag Parikh Flexi Cap" in out["answer"].split("\n\n")[1]
     assert any(s["title"] == "Weighed them" for s in out["reasoning"])
 
 
-# ── portfolio review ──────────────────────────────────────────────────────
 def test_parse_holdings_reads_quantities_costs_and_values():
     rows = desk.parse_holdings("review my portfolio: 50 TCS, 100 HDFC Bank @ 1500, ITC 200 shares, ₹50k in Infosys")
     by = {r["symbol"]: r for r in rows}
@@ -161,7 +154,6 @@ def test_portfolio_metrics_diversify():
     assert m["volatility_pct"] < m["solo_vol_pct"] and abs(m["avg_corr"]) < 0.3
 
 
-# ── today's pulse, screens, global, calendar, news, lookup ────────────────
 BOARD = {"headline": [{"label": "Nifty 50", "ltp": 25000, "change_pct": -1.2}, {"label": "Sensex", "ltp": 82000, "change_pct": -1.1},
                       {"label": "Nifty Bank", "ltp": 55000, "change_pct": -1.8}, {"label": "India VIX", "ltp": 15, "change_pct": 8.0}],
          "global": [{"label": "Brent", "ltp": 90, "change_pct": 2.5}, {"label": "USD/INR", "ltp": 88, "change_pct": 0.2}],
@@ -239,7 +231,6 @@ def test_ddg_parser_skips_ads():
     assert rd.parse_ddg(page) == [{"title": "A x", "url": "https://a.example/x", "snippet": "snip"}]
 
 
-# ── a single stock gets fundamentals, levels and what was asked first ──────
 PROFILE = {"assetProfile": {"sector": "Technology", "industry": "IT Services", "fullTimeEmployees": 600000,
                             "longBusinessSummary": "Tata Consultancy Services provides IT services. It operates worldwide.",
                             "companyOfficers": [{"name": "K. Krithivasan", "title": "CEO & MD"}]},
@@ -310,7 +301,7 @@ def test_amfi_parser_and_category_filter():
     assert len(rows) == 5 and rows[0]["category"] == "Equity Scheme - Flexi Cap Fund" and rows[0]["fund_house"] == "PPFAS Mutual Fund"
     assert rows[0]["name"] == "Parag Parikh Flexi Cap Fund - Direct Plan - Growth"
     assert [r["code"] for r in rd.category_candidates(rows, "flexi cap")] == [122639]
-    assert [r["code"] for r in rd.category_candidates(rows, "small cap")] == [125497, 100001]   # closed ones drop in amfi_schemes()
+    assert [r["code"] for r in rd.category_candidates(rows, "small cap")] == [125497, 100001]
 
 
 def test_mf_lookup_matches_active_schemes(monkeypatch):

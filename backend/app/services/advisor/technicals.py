@@ -1,10 +1,3 @@
-"""Technical read of a price history: trend, momentum and the price levels that matter.
-
-Pure functions over daily candles ({open, high, low, close, volume}), oldest
-first. Everything here is derived from prices alone - it describes what the
-chart shows, it doesn't forecast.
-"""
-
 from __future__ import annotations
 
 import math
@@ -29,7 +22,6 @@ def sma(values: list[float], n: int) -> float | None:
 
 
 def rsi(values: list[float], n: int = 14) -> float | None:
-    """Wilder's RSI."""
     if len(values) <= n:
         return None
     gains = [max(0.0, b - a) for a, b in zip(values, values[1:])]
@@ -85,14 +77,12 @@ def bollinger(values: list[float], n: int = 20, k: float = 2.0) -> dict | None:
 
 
 def pivots(candle: dict) -> dict:
-    """Classic floor-trader pivots from the last completed session."""
     h, l, c = float(candle["high"]), float(candle["low"]), float(candle["close"])
     p = (h + l + c) / 3
     return {"pivot": p, "r1": 2 * p - l, "s1": 2 * p - h, "r2": p + (h - l), "s2": p - (h - l)}
 
 
 def swing_levels(candles: list[dict], price: float, window: int = 5, lookback: int = 250, tolerance: float = 0.015) -> dict:
-    """Support and resistance from swing highs/lows, clustered; strength = how often price turned there."""
     rows = [c for c in candles[-lookback:] if c.get("high") is not None and c.get("low") is not None]
     points = []
     for i in range(window, len(rows) - window):
@@ -115,7 +105,6 @@ def swing_levels(candles: list[dict], price: float, window: int = 5, lookback: i
 
 
 def read(candles: list[dict]) -> dict | None:
-    """Everything a chart reader would note, with a one-line verdict. Never raises."""
     try:
         return _read(candles)
     except (ValueError, KeyError, TypeError, ZeroDivisionError):
@@ -151,7 +140,7 @@ def _read(candles: list[dict]) -> dict | None:
             score += 1; notes.append("50-day average above the 200-day (golden-cross structure)")
         else:
             score -= 1; notes.append("50-day average below the 200-day (death-cross structure)")
-    if m:  # momentum nudges the read; the moving-average structure decides it
+    if m:
         score += 0.5 if m["histogram"] > 0 else -0.5
     if r is not None:
         if r >= 70:

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.config import Settings, get_settings
 from app.models.schemas import Candle, Quote
 from app.rate_limit import limiter
-from app.services import finnhub_client, indicators, ipo_feed, live_quotes, market_data, yahoo_client
+from app.services import branding, finnhub_client, indicators, ipo_feed, live_quotes, market_data, yahoo_client
 from app.services.upstox import feed as upstox_feed
 from app.services.india_screener import ScreenerUnavailable, screen_india
 from app.services.cache import get_staleness
@@ -28,7 +28,7 @@ async def get_quote(
     symbol = normalize_symbol(symbol)
     if symbol is None:
         raise HTTPException(status_code=422, detail="Invalid ticker symbol (command labels are not market symbols)")
-    registry.touch_rest_interest(symbol)  # keeps the poller refreshing this one
+    registry.touch_rest_interest(symbol)
     quotes = await _live([symbol])
     quote = quotes.get(symbol)
     if quote is None:
@@ -37,8 +37,6 @@ async def get_quote(
 
 
 async def _live(symbols: list[str]) -> dict[str, dict]:
-    """Streaming ticks when an always-on feed has them; otherwise exchange REST quotes (Upstox)
-    or Yahoo, refreshed on demand about once a second while the market is open."""
     out = {s: upstox_feed.latest[s] for s in symbols if upstox_feed.covers(s) and s in upstox_feed.latest}
     rest = [s for s in symbols if s not in out]
     if rest:
@@ -57,9 +55,6 @@ async def get_quotes_batch(
     symbols: str = Query(..., description="Comma-separated symbols, e.g. AAPL,MSFT,TCS.NS"),
     settings: Settings = Depends(get_settings),
 ) -> list[Quote]:
-    """Batch endpoint for a whole watchlist in one round trip instead of N
-    separate /quote calls - this is what the TUI watchlist actually uses.
-    """
     wanted = [s for raw in symbols.split(",") if (s := normalize_symbol(raw))][:50]
     for s in wanted:
         registry.touch_rest_interest(s)
@@ -80,13 +75,6 @@ async def get_candles(
     symbol: str,
     interval: str = Query("5m", pattern="^(1m|5m|15m|1h|1d|1w)$"),
 ) -> list[Candle]:
-    """Historical OHLCV fetched directly from the provider on demand -
-    there's no pre-seeded local candle store to keep in sync for every
-    possible global ticker, so this is cached briefly in memory rather
-    than persisted in Postgres. (If you want your own durable OHLCV
-    warehouse later, the `candles` table from migration 0001 is still
-    there to write into from here.)
-    """
     symbol = normalize_symbol(symbol)
     if symbol is None:
         raise HTTPException(status_code=422, detail="Invalid ticker symbol (command labels are not market symbols)")
@@ -107,11 +95,6 @@ async def get_movers(
     request: Request,
     category: str = Query("gainers", pattern="^(gainers|losers|active)$"),
 ) -> list[dict]:
-    """US-market day gainers/losers/most-active - best-effort against
-    Yahoo's undocumented screener endpoint (see yahoo_client.get_movers's
-    docstring); cached briefly since this is a "browse" feature, not
-    something that needs sub-10-second freshness.
-    """
     cache_key = f"movers:{category}"
     cached = store.get(cache_key)
     if cached:
@@ -148,12 +131,6 @@ async def get_india_screener(
     order: str = Query("auto", pattern="^(auto|asc|desc)$"),
     refresh: bool = Query(False, description="Bypass the 60-second snapshot cache"),
 ) -> dict:
-    """Scan the NSE equity universe and rank available Yahoo quote snapshots.
-
-    This is intentionally separate from /movers, which retains its existing
-    global/US screener behavior. The NSE scan is cached and uses bounded
-    concurrent batches to avoid uncontrolled upstream request bursts.
-    """
     if min_price is not None and max_price is not None and min_price > max_price:
         raise HTTPException(status_code=422, detail="min_price cannot exceed max_price")
     if min_change_pct is not None and max_change_pct is not None and min_change_pct > max_change_pct:
@@ -178,7 +155,7 @@ async def get_india_screener(
             order=order,
         )
     except (httpx.HTTPError, httpx.TimeoutException, ValueError, ScreenerUnavailable) as exc:
-        raise HTTPException(status_code=503, detail=str(exc) or "India screener unavailable") from exc
+        raise HTTPException(status_code=503, detail=branding.scrub(str(exc)) or "India screener unavailable") from exc
 
 
 @router.get("/indicators/{symbol}")
@@ -188,10 +165,6 @@ async def get_indicators(
     symbol: str,
     interval: str = Query("1d", pattern="^(1m|5m|15m|1h|1d|1w)$"),
 ) -> dict:
-    """SMA(20)/EMA(12)/EMA(26)/RSI(14) computed server-side from candle
-    closes (see services/indicators.py) - real math over real history,
-    not a canned number.
-    """
     symbol = normalize_symbol(symbol)
     if symbol is None:
         raise HTTPException(status_code=422, detail="Invalid ticker symbol (command labels are not market symbols)")
@@ -211,11 +184,6 @@ async def get_indicators(
 @router.get("/news/{symbol}")
 @limiter.limit("30/minute")
 async def get_news(request: Request, symbol: str) -> dict:
-    """Company news - needs FINNHUB_API_KEY (free tier includes this, even
-    without the real-time WS overlay). Returns a clear "not configured"
-    flag rather than an empty list indistinguishable from "no news found,"
-    so the TUI can tell the two apart.
-    """
     settings = get_settings()
     if not settings.finnhub_api_key:
         return {"configured": False, "items": []}
@@ -231,8 +199,6 @@ async def get_news(request: Request, symbol: str) -> dict:
 @router.get("/board")
 @limiter.limit("240/minute")
 async def get_board(request: Request) -> dict:
-    """One-screen market board: NSE/BSE indices, sectors, Nifty 50 heatmap, breadth,
-    movers and the live feed's health. Cheap to poll - built from in-memory ticks."""
     from app.services import market_board
 
     return await market_board.build_board()
@@ -245,7 +211,6 @@ async def ipos(
     status: str = Query("all", pattern="^(all|open|upcoming|closed|listed)$"),
     segment: str = Query("all", pattern="^(all|mainboard|sme)$"),
 ) -> dict:
-    """Open and upcoming Indian IPOs (mainboard and SME), cached 30 minutes."""
     try:
         payload = await ipo_feed.calendar()
     except ipo_feed.IpoUnavailable as exc:

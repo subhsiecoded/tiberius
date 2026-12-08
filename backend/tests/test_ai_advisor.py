@@ -8,8 +8,6 @@ from app.services import ai_advisor as ai
 
 
 def synthetic_candles(seed: int, n: int, signal: float) -> list[dict]:
-    """Daily bars whose drift is persistent when `signal` > 0 (so trend
-    features genuinely predict returns) and pure noise when it is 0."""
     rnd = random.Random(seed)
     price, drift, out = 100.0, 0.0, []
     for i in range(n):
@@ -41,8 +39,6 @@ def test_learns_a_real_edge_and_allocates_within_risk_caps():
 
 
 def test_refuses_to_allocate_on_pure_noise():
-    """The honesty gate: on a random walk there is nothing to learn, and any
-    look-ahead leak in training or scoring would show up here as fake skill."""
     series = universe(signal=0.0, salt=7)
     state = ai.AgentState()
     ai.learn(state, series, horizon=10)
@@ -104,10 +100,8 @@ def test_model_file_round_trip_and_tamper_rejection(tmp_path):
     assert restored.learner(20).samples == state.learner(20).samples
     assert restored.learner(20).theta == pytest.approx(state.learner(20).theta)
 
-    # Wrong key: rejected.
     assert ai.ModelStore(path, "b" * 48).load().learner(20).samples == 0
 
-    # Edited payload: rejected.
     envelope = json.loads(path.read_text())
     payload = json.loads(envelope["payload"])
     payload["learners"]["20"]["b"][0] += 1000.0
@@ -133,13 +127,11 @@ def test_short_history_is_skipped():
 def test_weight_capping_moves_excess_to_cash():
     weights = ai._cap_weights({"A": 10.0, "B": 1.0}, cap=0.25)
     assert weights["A"] == pytest.approx(0.25)
-    assert weights["B"] == pytest.approx(0.25)  # redistributed up to the cap, rest is cash
+    assert weights["B"] == pytest.approx(0.25)
     assert sum(weights.values()) <= 1.0
 
 
 def test_later_runs_only_score_days_after_everything_already_learned():
-    """Continual learning must not grade itself on days whose outcomes it has
-    already been trained on."""
     full = universe(signal=1.0, symbols=6, bars=700)
     partial = [ai.prepare_series(s.symbol, synthetic_candles(int(s.symbol[1:]) * 31, 500, 1.0)) for s in full]
     state = ai.AgentState()
@@ -168,15 +160,12 @@ def test_ensemble_consensus_requires_proven_horizons_to_agree():
         if row["conviction"] == "high":
             assert len(row["favourable_horizons"]) >= 2 and not row["unfavourable_horizons"]
 
-    # Horizons without a proven edge get no vote at all.
     for r in results.values():
         r["track_record"]["verdict"] = "no_edge"
     assert all(row["conviction"] == "none" for row in ai.consensus(results))
 
 
 def test_batch_training_merges_into_the_same_model_as_one_run():
-    """Full-market training learns disjoint batches separately; merging must
-    give exactly the model a single run over the same evidence would."""
     a = universe(signal=1.0, symbols=5, bars=600, salt=1)
     b = [ai.prepare_series(f"T{k}", synthetic_candles(k * 17 + 5, 600, 1.0)) for k in range(5)]
     sa, sb = ai.AgentState(), ai.AgentState()
@@ -188,11 +177,10 @@ def test_batch_training_merges_into_the_same_model_as_one_run():
         assert merged.learner(h).samples == sa.learner(h).samples + sb.learner(h).samples
         assert merged.record(h).dates == sa.record(h).dates + sb.record(h).dates
         assert set(merged.learned_until[h]) == {s.symbol for s in a + b}
-        # Same sufficient statistics as adding the evidence directly.
         direct = ai.BanditLearner()
         for src in (sa.learner(h), sb.learner(h)):
             for i in range(ai.DIM):
                 direct.b[i] += src.b[i]
         assert merged.learner(h).theta == pytest.approx(merged.learner(h).theta)
-        assert sum(merged.learner(h).b) == pytest.approx(sum(direct.b), rel=1e-9)  # same ref day here
+        assert sum(merged.learner(h).b) == pytest.approx(sum(direct.b), rel=1e-9)
     assert not ai.is_empty(merged) and ai.is_empty(ai.AgentState())

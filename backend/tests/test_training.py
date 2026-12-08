@@ -50,7 +50,6 @@ def test_market_training_runs_in_batches_resumes_and_ships_a_signed_model(tmp_pa
     _no_caps(monkeypatch)
     snap = str(tmp_path / "snapshot.json")
 
-    # First run stops after 5 symbols (simulating an interruption).
     assert train_market.main(["--symbols-file", str(sym_file), "--out", str(out), "--batch-size", "5",
                               "--pause", "0", "--limit", "5", "--keep-progress", "--snapshot-out", snap]) == 0
     first = ai_advisor.ModelStore(out, "s" * 40).load()
@@ -59,12 +58,11 @@ def test_market_training_runs_in_batches_resumes_and_ships_a_signed_model(tmp_pa
     calls.clear()
     assert train_market.main(["--symbols-file", str(sym_file), "--out", str(out), "--batch-size", "5",
                               "--pause", "0", "--resume", "--snapshot-out", snap]) == 0
-    assert len(calls) >= 8 and not any(s in calls for s in first.learned_until[10])  # nothing refetched
+    assert len(calls) >= 8 and not any(s in calls for s in first.learned_until[10])
     final = ai_advisor.ModelStore(out, "s" * 40).load()
-    assert len(final.learned_until[10]) == 12  # BROKEN skipped, everything else learned
+    assert len(final.learned_until[10]) == 12
     assert all(final.learner(h).samples > 0 for h in ai_advisor.ALLOWED_HORIZONS)
     assert not out.with_suffix(".progress.json").exists()
-    # Wrong key: the shipped model is rejected, never silently trusted.
     assert ai_advisor.is_empty(ai_advisor.ModelStore(out, "x" * 40).load())
 
 
@@ -101,19 +99,16 @@ def test_training_is_recursive_and_writes_a_market_snapshot(tmp_path, monkeypatc
     first = ai_advisor.ModelStore(out, "s" * 40).load()
     samples = {h: first.learner(h).samples for h in ai_advisor.ALLOWED_HORIZONS}
 
-    # Same data again: the model is reused and learns nothing twice.
     assert train_market.main(args) == 0
     again = ai_advisor.ModelStore(out, "s" * 40).load()
     assert {h: again.learner(h).samples for h in ai_advisor.ALLOWED_HORIZONS} == samples
 
-    # Twenty new trading days: only those are learned, on top of everything before.
     days["n"] = 620
     assert train_market.main(args) == 0
     grown = ai_advisor.ModelStore(out, "s" * 40).load()
     for h in ai_advisor.ALLOWED_HORIZONS:
         assert samples[h] < grown.learner(h).samples <= samples[h] + 8 * 20
 
-    # --fresh starts over.
     assert train_market.main(args + ["--fresh"]) == 0
 
     data = __import__("json").loads(snap.read_text())

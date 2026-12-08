@@ -1,5 +1,3 @@
-"""Price-history analytics shared by Tiberius AI's instant engine and research-mode tools."""
-
 from __future__ import annotations
 
 import math
@@ -51,7 +49,6 @@ def price_history_stats(candles: list[dict]) -> dict:
 
 
 def cagr_pct(stats: dict) -> tuple[float | None, str]:
-    """Best available annualised return: 5y, else 3y, else 1y."""
     returns = stats.get("return_pct", {})
     for key, years in (("5y", 5), ("3y", 3), ("1y", 1)):
         value = returns.get(key)
@@ -61,8 +58,6 @@ def cagr_pct(stats: dict) -> tuple[float | None, str]:
 
 
 def long_term_score(stats: dict) -> float | None:
-    """Risk-adjusted long-run quality from prices alone: annualised return per
-    unit of volatility, lightly penalised for the past year's worst drawdown."""
     cagr, _ = cagr_pct(stats)
     vol = stats.get("annualised_volatility_pct_1y")
     if cagr is None or not vol:

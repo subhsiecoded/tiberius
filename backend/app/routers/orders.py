@@ -17,21 +17,18 @@ router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 
 @router.post("", response_model=OrderOut)
-@limiter.limit("20/minute")  # protects against runaway client retries/automation loops
+@limiter.limit("20/minute")
 async def place_order(
     request: Request,
     body: OrderCreate,
     user: CurrentUser = Depends(get_current_user),
-    sb: Client = Depends(get_user_scoped_supabase),      # RLS-enforced
-    sb_service: Client = Depends(get_service_supabase),  # audit log only
+    sb: Client = Depends(get_user_scoped_supabase),
+    sb_service: Client = Depends(get_service_supabase),
     settings: Settings = Depends(get_settings),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     live_intent_token: str | None = Header(default=None, alias="X-Live-Intent-Token"),
 ) -> OrderOut:
     if not body.is_paper:
-        # Routing a LIVE order requires a separate, short-lived confirmation
-        # obtained from POST /api/trading-mode/confirm-live - the request
-        # body's is_paper flag alone is never enough. See that router for why.
         if not live_intent_token:
             raise HTTPException(
                 status_code=403,
@@ -43,10 +40,6 @@ async def place_order(
             detail="No broker is wired up in this build - everything is paper-trading only. This confirmation gate exists for when one is added.",
         )
 
-    # Idempotency: a client retrying a dropped response (common over a
-    # flaky mobile connection) must not double-fill. The unique index from
-    # migration 0002 makes this race-safe even under concurrent retries -
-    # we don't rely on the pre-check alone.
     if idempotency_key:
         existing = (
             sb.table("orders")
@@ -64,15 +57,13 @@ async def place_order(
         "qty": body.qty,
         "price": body.price,
         "order_type": body.order_type,
-        "status": "FILLED",  # paper fills immediately at the submitted price
+        "status": "FILLED",
         "is_paper": True,
         "idempotency_key": idempotency_key,
     }
     try:
         result = sb.table("orders").insert(row).execute()
     except Exception as exc:
-        # The unique index can legitimately reject a genuine race between
-        # two near-simultaneous retries; treat it the same as the pre-check.
         if idempotency_key:
             existing = (
                 sb.table("orders").select("*").eq("idempotency_key", idempotency_key).execute()
@@ -96,8 +87,6 @@ async def place_order(
 async def list_orders(
     sb: Client = Depends(get_user_scoped_supabase),
 ) -> list[OrderOut]:
-    # No .eq("user_id", ...) needed here, and intentionally so - RLS
-    # already restricts every row this client can see to the caller.
     result = sb.table("orders").select("*").order("ts", desc=True).execute()
     return [OrderOut(**row) for row in result.data]
 

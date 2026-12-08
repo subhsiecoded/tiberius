@@ -20,8 +20,6 @@ export const viewport = {
     ]
 };
 
-// The theme is a cookie, read on the server, so the first paint is already right
-// (no flash, and no inline script for the CSP to allow).
 export default async function RootLayout({ children }) {
     const jar = await cookies();
     const theme = jar.get("tb-theme")?.value === "dark" ? "dark" : "paper";

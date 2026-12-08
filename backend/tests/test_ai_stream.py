@@ -12,7 +12,7 @@ class _Req:
 def test_stream_emits_progress_then_answer(monkeypatch):
     async def fake_answer(prompt, profile=None, history=None):
         progress.notify("quotes")
-        progress.notify("quotes")  # duplicates are collapsed
+        progress.notify("quotes")
         progress.notify("quant_model")
         return {"answer": "ok", "engine": "instant", "intent": "pick"}
 

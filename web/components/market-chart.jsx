@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-// Colours come from the page theme (paper or dark) each time the chart is drawn.
 let GREEN = "#3f6b4a";
 let GREEN_SOFT = "#3f6b4a";
 let RED = "#9b4a32";
@@ -158,7 +157,6 @@ function drawChart(canvas, rows, options) {
   const xFor = (index) => left + ((index - options.start + 0.5) / Math.max(count, 1)) * plotWidth;
   const yFor = (price) => top + ((maxPrice - price) / priceRange) * plotHeight;
 
-  // Price grid and right-hand axis.
   ctx.font = fontFor(ctx, 11);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
@@ -175,7 +173,6 @@ function drawChart(canvas, rows, options) {
     ctx.fillText(formatPrice(value), left + plotWidth + 9, y);
   }
 
-  // Volume panel.
   if (options.showVolume) {
     ctx.strokeStyle = withAlpha(PAPER, 0.12);
     ctx.beginPath();
@@ -249,7 +246,6 @@ function drawChart(canvas, rows, options) {
     }
   }
 
-  // Latest quote reference line, when it is inside the visible price range.
   const livePrice = Number(options.livePrice);
   if (Number.isFinite(livePrice) && livePrice >= minPrice && livePrice <= maxPrice) {
     const liveY = yFor(livePrice);
@@ -274,7 +270,6 @@ function drawChart(canvas, rows, options) {
   if (options.showEma12) drawLine(ctx, options.ema12, options.start, options.end, xFor, yFor, EMA12_C, 1.4);
   if (options.showEma26) drawLine(ctx, options.ema26, options.start, options.end, xFor, yFor, EMA26_C, 1.4);
 
-  // Volume bars share candle direction colors.
   if (options.showVolume) {
     for (let index = options.start; index < options.end; index += 1) {
       const row = rows[index];
@@ -287,7 +282,6 @@ function drawChart(canvas, rows, options) {
     }
   }
 
-  // Bottom time axis.
   ctx.font = fontFor(ctx, 10);
   ctx.fillStyle = MUTED;
   ctx.textAlign = "center";
@@ -300,7 +294,6 @@ function drawChart(canvas, rows, options) {
     if (row) ctx.fillText(timeLabel(row.ts, options.interval), x, height - 3);
   }
 
-  // Crosshair and price guide.
   if (options.hoverIndex >= options.start && options.hoverIndex < options.end) {
     const x = xFor(options.hoverIndex);
     const y = Math.max(top, Math.min(priceBottom, options.hoverY ?? priceBottom / 2));
@@ -324,7 +317,6 @@ function drawChart(canvas, rows, options) {
     ctx.fillText(formatPrice(priceAtCursor), left + plotWidth + 9, y);
   }
 
-  // Small legend with the visible window bounds.
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillStyle = MUTED;
@@ -476,9 +468,6 @@ export default function MarketChart({ candles = [], symbol, interval, loading = 
     const stage = stageRef.current;
     if (!stage) return undefined;
     const onWheel = (event) => wheelHandlerRef.current?.(event);
-    // React's synthetic wheel listeners may be passive in modern browsers.
-    // A native non-passive listener is required when intentionally preventing
-    // page scroll to support chart zooming.
     stage.addEventListener("wheel", onWheel, { passive: false });
     return () => stage.removeEventListener("wheel", onWheel);
   }, []);

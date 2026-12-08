@@ -1,12 +1,3 @@
-"""Tiberius AI's visible chain of thought.
-
-Every step recorded here is something the engine actually did or decided -
-how it read the question, which data it pulled, what it filtered out, how it
-weighted the evidence and why the final answer came out the way it did. It
-is shown to the user as "How Tiberius reasoned", so it must never contain
-anything that didn't happen.
-"""
-
 from __future__ import annotations
 
 from app.services.advisor.universes import SECTORS, display_name
@@ -64,7 +55,6 @@ class Reasoning:
             self.steps.append({"title": title, "detail": detail})
 
     def understood(self, q, profile_used: list[str]) -> None:
-        """Step one: restate the question as Tiberius read it."""
         bits = [f"You're asking for {INTENT_LABELS.get(q.intent, 'an answer')}"]
         if q.symbols:
             bits.append("on " + ", ".join(display_name(s) for s in q.symbols[:6]))

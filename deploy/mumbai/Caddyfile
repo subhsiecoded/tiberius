@@ -1,5 +1,3 @@
-# Two HTTPS names on one Mumbai server. Caddy gets and renews free
-# Let's Encrypt certificates automatically.
 {$WEB_DOMAIN} {
 	encode zstd gzip
 	reverse_proxy web:3000
@@ -7,6 +5,5 @@
 
 {$API_DOMAIN} {
 	encode zstd gzip
-	# REST and the live-tick WebSocket both go to the backend.
 	reverse_proxy backend:8000
 }

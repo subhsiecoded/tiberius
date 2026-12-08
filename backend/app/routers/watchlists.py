@@ -9,7 +9,6 @@ router = APIRouter(prefix="/api/watchlists", tags=["watchlists"])
 
 @router.get("")
 async def list_watchlists(sb: Client = Depends(get_user_scoped_supabase)) -> list[dict]:
-    # RLS restricts this to the caller's own rows - no manual user_id filter.
     result = sb.table("watchlists").select("*, watchlist_items(instrument_id, sort_order)").execute()
     return result.data
 
@@ -20,11 +19,6 @@ async def create_watchlist(
     user: CurrentUser = Depends(get_current_user),
     sb: Client = Depends(get_user_scoped_supabase),
 ) -> dict:
-    # user_id must still be set explicitly on insert - RLS's WITH CHECK
-    # verifies it matches auth.uid(), it doesn't fill it in for you. (A
-    # `default auth.uid()` column default is the alternative if you'd
-    # rather not pass it from every router - either is fine as long as
-    # exactly one of them is actually in place.)
     result = sb.table("watchlists").insert({"user_id": user.user_id, "name": body.name}).execute()
     return result.data[0]
 
@@ -35,9 +29,6 @@ async def add_item(
     body: WatchlistItemCreate,
     sb: Client = Depends(get_user_scoped_supabase),
 ) -> dict:
-    # RLS on watchlist_items checks the parent watchlist's user_id, so an
-    # id belonging to another user is rejected at the database layer, not
-    # just by an app-level check that could be forgotten on some new route.
     result = sb.table("watchlist_items").insert(
         {"watchlist_id": watchlist_id, "instrument_id": body.instrument_id}
     ).execute()

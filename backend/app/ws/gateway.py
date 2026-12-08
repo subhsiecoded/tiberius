@@ -24,8 +24,6 @@ TICKET_ISSUER = "tiberius-web"
 MAX_TICKET_LIFETIME_SECONDS = 300
 
 _connections_per_ip: dict[str, int] = {}
-# jti -> expiry. Each ticket opens exactly one socket; a replayed ticket
-# (leaked via a proxy log, browser history, screen share...) is refused.
 _used_ticket_ids: dict[str, float] = {}
 
 
@@ -34,8 +32,6 @@ _board_task: asyncio.Task | None = None
 
 
 async def _board_loop() -> None:
-    """While anyone has the market board open over a socket, rebuild it at the live
-    refresh pace and push it - one build shared by every viewer, no polling."""
     from app.services import market_board
 
     while broker.subscribers(BOARD_CHANNEL):
@@ -44,7 +40,7 @@ async def _board_loop() -> None:
             payload = await market_board.build_board()
             broker.publish(BOARD_CHANNEL, json.dumps({"type": "board", "board": payload}, default=str))
             wait = max(0.5, min(30.0, (payload.get("refresh_ms") or 1000) / 1000))
-        except Exception as exc:  # noqa: BLE001 - a failed build skips one push
+        except Exception as exc:
             logger.info("board push failed: %s", type(exc).__name__)
             wait = 3.0
         await asyncio.sleep(wait)
@@ -69,29 +65,6 @@ def _consume_ticket_id(jti: str, expires_at: float) -> bool:
 
 @router.websocket("/ws/ticks")
 async def ticks_ws(websocket: WebSocket) -> None:
-    """Public live tick stream in local development. Hosted deployments can
-    require a short-lived ticket issued by the authenticated Next.js server.
-    Market data is a shared global feed, with per-IP and per-socket caps.
-
-    Subscriptions are JSON control messages after connecting -
-    {"subscribe": ["AAPL", "TSLA"]} / {"unsubscribe": ["TSLA"]} - so the
-    client can change what it's watching without reconnecting.
-
-    Fanout is in-process (see services/pubsub.py) - each connection owns
-    one asyncio.Queue, subscribed to however many symbol channels it
-    wants; publishing a tick just drops it into every subscribed queue.
-
-    Rejections always accept() first and then close() with a real code
-    and reason, instead of closing pre-accept. Closing before accept is
-    interpreted inconsistently across ASGI runtimes (some turn it into a
-    bare HTTP 403 during the upgrade, others just drop the socket) - on
-    the wire that is indistinguishable from a network failure, which is
-    exactly the bare "WebSocket connection failed" a browser shows with
-    no code, no reason, and nothing to go on. Accepting first guarantees
-    a real, inspectable RFC6455 close handshake on every platform. Every
-    rejection is also logged with its reason - check the deployment's
-    logs first when a client can't connect at all.
-    """
     settings = get_settings()
     client_ip = websocket.client.host if websocket.client else "unknown"
 
@@ -105,9 +78,6 @@ async def ticks_ws(websocket: WebSocket) -> None:
 
     try:
         if settings.terminal_ws_secret:
-            # FRONTEND_ORIGIN may list several allowed origins, comma-separated
-            # (e.g. a production domain plus Vercel preview URLs) - matched
-            # exactly (scheme + host + port), trailing slash ignored.
             allowed_origins = set(get_frontend_origins(settings))
             origin_header = websocket.headers.get("origin", "")
             normalized_origin = parse_frontend_origins(origin_header)
@@ -142,7 +112,7 @@ async def ticks_ws(websocket: WebSocket) -> None:
         if _connections_per_ip.get(client_ip, 0) >= MAX_CONNECTIONS_PER_IP:
             await reject("per_ip_connection_limit", code=status.WS_1013_TRY_AGAIN_LATER)
             return
-    except Exception as exc:  # noqa: BLE001 - never let a validation bug surface as a dropped socket
+    except Exception as exc:
         logger.error(json.dumps({"event": "ws_reject", "reason": "unexpected_error", "error": str(exc)}))
         try:
             await websocket.accept()
@@ -173,14 +143,14 @@ async def ticks_ws(websocket: WebSocket) -> None:
         while True:
             raw = await websocket.receive_text()
             if len(raw) > MAX_CLIENT_MESSAGE_BYTES:
-                continue  # a subscription message is tiny; ignore floods outright
+                continue
             try:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
                 continue
             if not isinstance(msg, dict):
                 continue
-            if "board" in msg:   # {"board": true} streams the whole market board; false stops it
+            if "board" in msg:
                 if msg.get("board") is True and not board["on"]:
                     broker.subscribe(BOARD_CHANNEL, queue)
                     board["on"] = True
@@ -217,9 +187,6 @@ async def ticks_ws(websocket: WebSocket) -> None:
         asyncio.create_task(handle_client_messages()),
     ]
     try:
-        # Stop the connection as soon as either the client disconnects or a
-        # sender/heartbeat task fails. A bare gather() can leave sibling tasks
-        # running after a send failure and generate noisy unhandled errors.
         done, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             try:
@@ -228,7 +195,7 @@ async def ticks_ws(websocket: WebSocket) -> None:
                 pass
             except asyncio.CancelledError:
                 pass
-            except Exception as exc:  # noqa: BLE001 - isolate socket teardown
+            except Exception as exc:
                 logger.debug("ws_task_ended client_ip=%s error=%s", client_ip, type(exc).__name__)
     except WebSocketDisconnect:
         pass

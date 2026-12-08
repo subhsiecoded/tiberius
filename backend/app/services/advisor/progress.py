@@ -1,10 +1,3 @@
-"""Live progress reporting for streamed answers.
-
-A context variable carries an optional callback through the whole answer
-pipeline (engine steps, research-mode tool calls) without threading it
-through every function signature. Nothing happens when no stream is open.
-"""
-
 from __future__ import annotations
 
 from contextvars import ContextVar
@@ -65,5 +58,5 @@ def notify(step: str) -> None:
     if callback is not None:
         try:
             callback(step, LABELS.get(step, step.replace("_", " ").capitalize()))
-        except Exception:  # noqa: BLE001 - progress must never break an answer
+        except Exception:
             pass

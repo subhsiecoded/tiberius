@@ -1,9 +1,6 @@
-# Overlay for a single always-on server in Mumbai (e.g. Oracle Cloud Always Free).
-# From the repository root:
-#   docker compose -f compose.yaml -f deploy/mumbai/compose.mumbai.yaml up -d --build
 services:
   backend:
-    ports: !reset []            # only Caddy is exposed to the internet
+    ports: !reset []
     environment:
       ENVIRONMENT: production
       FRONTEND_ORIGIN: https://${WEB_DOMAIN}

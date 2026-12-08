@@ -1,5 +1,3 @@
-"""Exchange quotes on demand (Upstox REST), with Yahoo as the fallback."""
-
 import asyncio
 import time
 from datetime import datetime
@@ -44,7 +42,7 @@ def test_parse_full_quote():
     assert q["change_pct"] == pytest.approx(0.075, abs=0.001)
     assert (q["open"], q["high"], q["low"]) == (1330.0, 1345.5, 1322.1)
     assert q["bid"] == 1339.9 and q["ask"] == 1340.1 and len(q["depth"]) == 2
-    assert q["upper_circuit"] == 1472.9 and q["avg_price"] == 1336.42 and q["feed"] == "upstox"
+    assert q["upper_circuit"] == 1472.9 and q["avg_price"] == 1336.42 and q["feed"] == "exchange"
     assert q["ts"] == pytest.approx(1797919502.0)
 
 
@@ -65,7 +63,7 @@ def test_upstox_first_yahoo_for_the_rest_and_one_call_per_second(monkeypatch):
         calls["upstox"] += 1
         assert keyed == {"RELIANCE.NS": "NSE_EQ|INE002A01018", "^NSEI": "NSE_INDEX|Nifty 50"}
         return {"RELIANCE.NS": lq.parse_quote("RELIANCE.NS", ROW),
-                "^NSEI": {"symbol": "^NSEI", "ltp": 25900.0, "feed": "upstox"}}
+                "^NSEI": {"symbol": "^NSEI", "ltp": 25900.0, "feed": "exchange"}}
 
     async def yahoo(symbols):
         calls["yahoo"].append(sorted(symbols))
@@ -74,11 +72,11 @@ def test_upstox_first_yahoo_for_the_rest_and_one_call_per_second(monkeypatch):
     monkeypatch.setattr(lq.market_data, "get_quotes", yahoo)
 
     out = asyncio.run(lq.get(["RELIANCE.NS", "^NSEI", "USDINR=X"]))
-    assert out["RELIANCE.NS"]["feed"] == "upstox" and out["USDINR=X"]["ltp"] == 92.7
+    assert out["RELIANCE.NS"]["feed"] == "exchange" and out["USDINR=X"]["ltp"] == 92.7
     assert calls == {"upstox": 1, "yahoo": [["USDINR=X"]]}
-    asyncio.run(lq.get(["RELIANCE.NS"]))                       # within a second: served from cache
+    asyncio.run(lq.get(["RELIANCE.NS"]))
     assert calls["upstox"] == 1
-    assert lq.health()["provider"] == "upstox"
+    assert lq.health()["provider"] == "exchange"
 
 
 def test_concurrent_requests_share_one_upstream_call(monkeypatch):
@@ -109,7 +107,7 @@ def test_rate_limit_backs_off_to_yahoo(monkeypatch):
     monkeypatch.setattr(lq, "_upstox", limited)
     monkeypatch.setattr(lq.market_data, "get_quotes", yahoo)
     assert asyncio.run(lq.get(["^NSEI"]))["^NSEI"]["ltp"] == 2.0
-    assert not lq.upstox_ready() and lq.health()["provider"] == "yahoo"
+    assert not lq.upstox_ready() and lq.health()["provider"] == "market"
 
 
 def test_no_token_means_yahoo_with_an_honest_note(monkeypatch):
@@ -120,7 +118,7 @@ def test_no_token_means_yahoo_with_an_honest_note(monkeypatch):
     monkeypatch.setattr(lq.market_data, "get_quotes", yahoo)
     assert asyncio.run(lq.get(["TCS.NS"]))["TCS.NS"]["ltp"] == 3.0
     h = lq.health()
-    assert h["provider"] == "yahoo" and "15 minutes" in h["note"]
+    assert h["provider"] == "market" and "15 minutes" in h["note"]
 
 
 def test_refresh_interval_follows_the_session(monkeypatch):
@@ -130,7 +128,7 @@ def test_refresh_interval_follows_the_session(monkeypatch):
     assert lq.refresh_seconds() == 30.0
     monkeypatch.setattr(lq, "session", lambda now=None: "open")
     lq._calls.extend([time.time()] * int(lq.BUDGET_30MIN * 0.9))
-    assert lq.refresh_seconds() == 3.0                         # running hot: slow down before the limit
+    assert lq.refresh_seconds() == 3.0
 
 
 def test_session_clock():
@@ -138,7 +136,7 @@ def test_session_clock():
     assert ORIGINAL_SESSION(datetime(2026, 12, 8, 9, 5, tzinfo=ist)) == "pre-open"
     assert ORIGINAL_SESSION(datetime(2026, 12, 8, 11, 0, tzinfo=ist)) == "open"
     assert ORIGINAL_SESSION(datetime(2026, 12, 8, 16, 0, tzinfo=ist)) == "closed"
-    assert ORIGINAL_SESSION(datetime(2026, 12, 12, 11, 0, tzinfo=ist)) == "closed"      # Saturday
+    assert ORIGINAL_SESSION(datetime(2026, 12, 12, 11, 0, tzinfo=ist)) == "closed"
 
 
 def test_board_is_pushed_to_socket_subscribers(monkeypatch):
@@ -165,7 +163,7 @@ def test_board_is_pushed_to_socket_subscribers(monkeypatch):
     import json
     first, second, stopped = asyncio.run(scenario())
     assert json.loads(first)["type"] == "board" and json.loads(second)["board"]["headline"][0]["ltp"] == 25002
-    assert stopped                     # nobody watching: the loop ends by itself
+    assert stopped
 
 
 def test_a_quiet_open_session_reads_as_a_holiday(monkeypatch):

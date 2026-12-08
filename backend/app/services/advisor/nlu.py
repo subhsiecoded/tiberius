@@ -1,9 +1,3 @@
-"""Rule-based understanding of investing questions - instant, offline, and
-predictable. Extracts intent, sectors, instruments, amounts (₹, lakh, crore,
-k), SIP amounts, horizon and risk appetite from plain English (and common
-Hinglish shorthand like "2L", "50k pm").
-"""
-
 from __future__ import annotations
 
 import difflib
@@ -18,7 +12,6 @@ _NOT_TICKERS = {"IT", "I", "SIP", "ETF", "ETFS", "PE", "RSI", "SMA", "EMA", "NSE
                 "STCG", "IPO", "FD", "FDS", "PPF", "NPS", "EPS", "AI", "STP", "OK", "US", "UK", "EV", "VS", "OR",
                 "AND", "THE", "MF", "MFS", "GDP", "RBI", "SEBI", "CAGR", "ROI", "ROE", "YOY", "PM", "SWP", "ELSS",
                 "NAV", "AMC", "IPOS", "Q1", "Q2", "Q3", "Q4", "FY", "TO", "IN", "ON", "IS", "MY", "ME", "A",
-                # finance acronyms people type in capitals - never tickers
                 "PCR", "MACD", "GMP", "STT", "CEO", "CFO", "CTO", "COO", "MD", "SGB", "SGBS", "OI", "IV", "ATM", "OTM", "ITM",
                 "CE", "PE", "MCX", "FNO", "VIX", "EBITDA", "GST", "TDS", "KYC", "UPI", "EMI", "CPI", "WPI", "IIP", "PMI", "FII",
                 "FIIS", "DII", "DIIS", "REIT", "REITS", "INVIT", "NFO", "OFS", "QIP", "FPO", "DRHP", "RHP", "SME", "PAT", "EBIT",
@@ -36,21 +29,21 @@ class Query:
     intent: str = "help"
     sectors: list[str] = field(default_factory=list)
     symbols: list[str] = field(default_factory=list)
-    amount: float | None = None          # lump sum, INR
-    amounts: list[float] = field(default_factory=list)  # every non-monthly money figure, in order
-    monthly: float | None = None         # SIP per month, INR
-    horizon_years: float | None = None   # how long the user will hold (the future)
-    lookback_years: float | None = None  # how much past performance to judge by ("based on 1 year")
-    scope: str | None = None             # market | largecap | midcap | smallcap | nifty50
-    count: int | None = None             # how many picks were asked for
-    risk: str | None = None              # low | medium | high
-    today: bool = False                  # refers to today's moves / gainers
-    direction: str = "gainers"           # gainers | losers (movers intent)
-    term: str | None = None              # glossary term (learn intent)
+    amount: float | None = None
+    amounts: list[float] = field(default_factory=list)
+    monthly: float | None = None
+    horizon_years: float | None = None
+    lookback_years: float | None = None
+    scope: str | None = None
+    count: int | None = None
+    risk: str | None = None
+    today: bool = False
+    direction: str = "gainers"
+    term: str | None = None
     long_term: bool = False
-    budget: float | None = None          # saved lump sum from the profile, for sizing picks
-    corrected: list[str] = field(default_factory=list)  # typo fixes and fuzzy company matches, for the reasoning trace
-    signals: list[str] = field(default_factory=list)    # why this intent was chosen, in plain words
+    budget: float | None = None
+    corrected: list[str] = field(default_factory=list)
+    signals: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -72,9 +65,7 @@ _HORIZON_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|to)?\s*(years?|yrs?|y\b|months
 _AGE_RE = re.compile(r"\b(?:i'?m|i am|aged?)\s+(\d{2})\b", re.IGNORECASE)
 
 
-
 def _amounts(text: str) -> list[tuple[float, int, int]]:
-    """(value, start, end) for every money-looking number in the text."""
     out = []
     for m in _AMOUNT_RE.finditer(text):
         raw = m.group("num").replace(",", "")
@@ -85,20 +76,19 @@ def _amounts(text: str) -> list[tuple[float, int, int]]:
         unit = (m.group("unit") or "").lower()
         has_marker = bool(m.group("cur") or m.group("tail"))
         if unit == "m" and not has_marker:
-            continue  # "5m" is more likely minutes than million here
+            continue
         if not unit and _DURATION_AFTER.match(text[m.end():]):
-            continue  # "3 years", "10%", "2x"
+            continue
         if unit:
             value *= _UNIT[unit]
         elif not has_marker and value < 1000:
-            continue  # bare small numbers are ages, counts, horizons
+            continue
         if 1900 <= value <= 2100 and not unit and not has_marker:
-            continue  # a calendar year
+            continue
         out.append((value, m.start(), m.end()))
     return out
 
 
-# ── text clean-up ─────────────────────────────────────────────────────────
 _TYPOS = {
     "stoks": "stocks", "stok": "stock", "stcks": "stocks", "stonks": "stocks", "shres": "shares", "shars": "shares",
     "shud": "should", "shld": "should", "shoud": "should", "invst": "invest", "invet": "invest", "investt": "invest",
@@ -111,7 +101,6 @@ _NUMBER_WORDS = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
                  "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "fifteen": "15",
                  "twenty": "20", "thirty": "30", "a couple of": "2", "couple of": "2"}
 
-# Words people use in questions - never treated as misspelt company names.
 _VOCAB = set("""
 about above according advice after again against allocate allocation along already also always among amount
 analyse analysis analyze another answer apply asset assets avoid based before behind being below best better
@@ -150,7 +139,6 @@ def _clean(raw: str) -> tuple[str, list[str]]:
     return low, fixes
 
 
-# ── time periods: looking back (past performance) vs holding ahead ────────
 _PERIOD_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|to)?\s*(years?|yr|y\b|months?|mos?)(?![a-z])")
 _LOOKBACK_BEFORE = re.compile(
     r"(last|past|previous|trailing|based on|on the basis of|basis of|performed|performance|did (best|well|great|good)|"
@@ -162,7 +150,6 @@ _HOLD_BEFORE = re.compile(r"(for|hold|holding|keep|in|within|next|after|invest f
 
 
 def _periods(low: str) -> tuple[float | None, float | None]:
-    """(horizon_years, lookback_years) from phrases like 'for 5 years' and 'based on 1 year'."""
     text = low
     for word, digit in _NUMBER_WORDS.items():
         text = re.sub(r"\b" + word + r"\b", digit, text)
@@ -173,13 +160,13 @@ def _periods(low: str) -> tuple[float | None, float | None]:
         before = text[max(0, m.start() - 32): m.start()]
         after = text[m.end(): m.end() + 30]
         if re.search(r"(i'?m|aged?|am)\s*$", before) or re.match(r"^\s*old", after):
-            continue  # an age
+            continue
         if not 0 < years <= 50:
             continue
         holds = bool(_HOLD_BEFORE.search(before))
         looks_back = bool(_LOOKBACK_BEFORE.search(before)) or (not holds and bool(_LOOKBACK_AFTER.match(after)))
         if not looks_back and re.search(r"\bover\s*$", before) and not re.search(r"(hold|keep|invest|stay)\w*\s+\S*\s*over\s*$", before):
-            looks_back = True  # "compare A and B over 1 year"
+            looks_back = True
         if looks_back:
             lookback = lookback or years
         elif not holds and lookback is None and re.search(r"(perform|returns|gain|did|momentum)", after[:25]):
@@ -271,7 +258,6 @@ _CALC_EXTRA = re.compile(r"returns?\s*\??\s*$|what will i (get|have|make)|what d
 
 
 def _fuzzy_companies(low: str) -> list[tuple[int, str, str]]:
-    """Misspelt single-word company names ('relaince', 'infosis') -> (offset, symbol, fix)."""
     keys = [k for k in ALIASES if " " not in k and len(k) >= 4 and k.isalpha()]
     out = []
     for m in re.finditer(r"[a-z]{5,}", low):
@@ -289,14 +275,13 @@ def parse(text: str) -> Query:
     q = Query(text=raw)
     low, q.corrected = _clean(raw)
 
-    # ── money ──────────────────────────────────────────────────────────
     for value, start, end in _amounts(raw):
         window = raw[max(0, start - 25): end + 30]
         before = raw[max(0, start - 22): start]
         if re.search(r"\b(earn|earning|earns|salary|income|in-?hand|take home|ctc|paid|make|making)\s*(of|is|around|about)?\s*(₹|rs\.?|inr)?\s*$", before, re.IGNORECASE):
-            continue  # income, not money to invest
+            continue
         if _GOAL_BEFORE_RE.search(before):
-            q.amount = q.amount or value  # a target ("reach 1 crore"), never the SIP itself
+            q.amount = q.amount or value
             q.amounts.append(value)
         elif _MONTHLY_RE.search(window):
             q.monthly = q.monthly or value
@@ -304,7 +289,6 @@ def parse(text: str) -> Query:
             q.amount = q.amount or value
             q.amounts.append(value)
 
-    # ── time: holding period ahead vs performance window behind ────────
     q.horizon_years, q.lookback_years = _periods(low)
     if q.horizon_years is None:
         if re.search(r"long(er)?[- ]?(run|term|haul)|for years|decade|wealth creation|forever|lifetime|buy and hold", low):
@@ -320,7 +304,6 @@ def parse(text: str) -> Query:
     if q.horizon_years and q.horizon_years >= 5:
         q.long_term = True
 
-    # ── risk ───────────────────────────────────────────────────────────
     if re.search(r"\b(low|minimal|less|little|no) risk|conservative|\bsafe(st|ly|r)?\b|capital protection|risk[- ]averse|my parents|retired", low):
         q.risk = "low"
     elif re.search(r"\b(high|very high|more) risk|aggressive|risky|high return|multibagger|penny", low):
@@ -328,7 +311,6 @@ def parse(text: str) -> Query:
     elif re.search(r"\b(moderate|medium|balanced|average) (risk|appetite)?|moderately", low):
         q.risk = "medium"
 
-    # ── scope and how many ─────────────────────────────────────────────
     stock_noun = bool(_STOCK_NOUN.search(low) or re.search(r"\b(large|mid|small) ?-?caps\b|\bmidcaps\b|\bsmallcaps\b|\blargecaps\b|blue ?chips", low))
     for name, pattern in _SCOPES:
         if re.search(pattern, low) and (name != "nifty50" or stock_noun or re.search(r"\b(in|of|from) nifty", low)):
@@ -341,31 +323,29 @@ def parse(text: str) -> Query:
         if 1 <= n <= 25:
             q.count = n
 
-    # ── sectors ────────────────────────────────────────────────────────
-    if re.search(r"\bIT\b", raw):  # upper-case IT is the sector; lower-case "it" is a pronoun
+    if re.search(r"\bIT\b", raw):
         q.sectors.append("it")
     for sector, keywords in SECTOR_KEYWORDS.items():
         if sector not in q.sectors and any(re.search(r"\b" + re.escape(k), low) for k in keywords):
             q.sectors.append(sector)
 
-    # ── instruments (kept in the order the user wrote them) ────────────
     found: list[tuple[int, str]] = []
-    masked = raw  # raw text with matched company names blanked out
+    masked = raw
     scan = low
-    if q.scope == "nifty50":  # "nifty 50 stocks" is a universe, not the index itself
+    if q.scope == "nifty50":
         scan = re.sub(r"nifty ?(50|fifty)", lambda m: " " * len(m.group(0)), scan)
     for alias in sorted(ALIASES, key=len, reverse=True):
         pattern = r"(?<![\w&])" + re.escape(alias) + r"(?![\w&])"
         match = re.search(pattern, scan)
         if match:
             found.append((match.start(), ALIASES[alias]))
-            scan = re.sub(pattern, lambda m: " " * len(m.group(0)), scan)  # "hdfc bank" ≠ sector "bank"
+            scan = re.sub(pattern, lambda m: " " * len(m.group(0)), scan)
             masked = re.sub(pattern, lambda m: " " * len(m.group(0)), masked, flags=re.IGNORECASE)
     for match in re.finditer(r"\^?[A-Za-z0-9][A-Za-z0-9.\-=]*\.(?:NS|BO|ns|bo)\b|\^[A-Za-z]{3,}|\b[A-Z]{2,12}-USD\b", raw):
         symbol = normalize_symbol(match.group(0))
         if symbol:
             found.append((match.start() + 1, symbol))
-    for match in re.finditer(r"(?<![\w.^-])[A-Z][A-Z0-9]{1,11}(?![\w.-])", masked):  # typed-in-caps tickers: AAPL, INFY
+    for match in re.finditer(r"(?<![\w.^-])[A-Z][A-Z0-9]{1,11}(?![\w.-])", masked):
         token = match.group(0)
         if token in _NOT_TICKERS:
             continue
@@ -380,22 +360,18 @@ def parse(text: str) -> Query:
         if symbol not in q.symbols:
             q.symbols.append(symbol)
 
-    # Sector words like "bank" that came only from a company name are dropped.
     if q.sectors and q.symbols and "bank" in q.sectors and not re.search(r"\bbank(s|ing)?\b", scan):
         q.sectors.remove("bank")
     companies = [s for s in q.symbols if not s.startswith("^")]
 
-    # ── today / movers ─────────────────────────────────────────────────
     q.today = bool(_TODAY.search(low) or re.search(r"gainer|loser|top mover", low))
     if re.search(r"loser|fall|fell|drop|crash|decline|slump|plung|lost|red today|down (the )?most|tank", low) and not re.search(r"gainer", low):
         q.direction = "losers"
 
-    # ── knowledge questions ────────────────────────────────────────────
     topic = knowledge.match(raw)
     defining = bool(_DEFINE.search(low)) or bool(re.search(r"\bvs\.?\b|versus", low) and topic and not companies)
     q.term = topic[0] if topic and defining else None
 
-    # ── intent: decided from the strongest signal, most specific first ─
     buy_ask = bool(_BUY_ASK.search(low))
     quality = bool(_QUALITY.search(low))
     wants_picks = buy_ask or (quality and stock_noun) or (stock_noun and bool(q.lookback_years or q.scope or q.count or q.sectors)) \
@@ -457,7 +433,7 @@ def parse(text: str) -> Query:
         return decide("movers", "asks about today's moves")
     if _BRIEFING.search(low) and not companies and not q.sectors and not wants_picks:
         return decide("briefing", "asks how the market is doing overall")
-    from app.services.advisor import desk as _desk  # local: desk imports this module
+    from app.services.advisor import desk as _desk
     if re.search(r"\bhow much (gold|silver|crypto|bitcoin|equity|debt|cash|international)\b", low) and topic:
         q.term = topic[0]
         return decide("learn", f"asks how much to allocate - closest topic: {q.term}")
@@ -490,7 +466,6 @@ def parse(text: str) -> Query:
 
 
 def merge_profile(q: Query, profile: dict | None) -> Query:
-    """Fill gaps from the user's saved profile; explicit words in the question win."""
     if not profile:
         return q
     def num(key: str) -> float | None:

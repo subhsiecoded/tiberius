@@ -1,5 +1,3 @@
-"""Shared, resilient candle-history retrieval for market and indicator APIs."""
-
 import asyncio
 import json
 import logging
@@ -21,12 +19,6 @@ async def get_candle_snapshot(
     fresh_ttl: int | None = None,
     history_range: str | None = None,
 ) -> list[dict]:
-    """Read-through candle cache with stale-on-provider-error fallback.
-
-    The lock coalesces concurrent chart and indicator requests for the same
-    symbol/interval into a single Yahoo request. A last-known snapshot is kept
-    for one day so a temporary provider outage does not blank the chart.
-    """
     settings = get_settings()
     ttl = max(15, int(fresh_ttl or settings.candle_cache_ttl_seconds))
     range_tag = f":{history_range}" if history_range else ""

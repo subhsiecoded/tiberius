@@ -1,17 +1,8 @@
-"""Provider routing with partial-failure isolation.
-
-NSE/global equities are fetched from Yahoo. Recognized crypto pairs prefer
-CoinGecko, but a CoinGecko 429 must not cancel the entire watchlist poll. On
-CoinGecko failure we fall back to Yahoo for those crypto symbols. If one
-provider remains healthy, its quotes are returned even when another provider
-is degraded.
-"""
-
 import logging
 
 import httpx
 
-from app.services import coingecko_client, yahoo_client
+from app.services import branding, coingecko_client, yahoo_client
 
 logger = logging.getLogger("tiberius.market_data")
 
@@ -19,18 +10,10 @@ logger = logging.getLogger("tiberius.market_data")
 def _error_summary(exc: Exception) -> str:
     if isinstance(exc, httpx.HTTPStatusError):
         return f"HTTP {exc.response.status_code} from {exc.request.url.host}{exc.request.url.path}"
-    return f"{type(exc).__name__}: {str(exc)[:160]}"
+    return branding.scrub(f"{type(exc).__name__}: {str(exc)[:160]}")
 
 
 async def get_quotes(symbols: list[str]) -> dict[str, dict]:
-    """Return available quotes while isolating provider-level failures.
-
-    A failed crypto provider no longer discards successful NSE/equity quotes.
-    If CoinGecko is unavailable, crypto tickers are retried through Yahoo.
-    An exception is raised only when every required provider path fails and no
-    quote could be returned, allowing the REST API/poller to report a real
-    upstream outage rather than a misleading empty success.
-    """
     if not symbols:
         return {}
 
@@ -42,10 +25,10 @@ async def get_quotes(symbols: list[str]) -> dict[str, dict]:
     if crypto:
         try:
             out.update(await coingecko_client.get_quotes(crypto))
-        except Exception as exc:  # noqa: BLE001 - deliberately isolate the provider
+        except Exception as exc:
             failures.append(("CoinGecko", exc))
             logger.warning(
-                "CoinGecko quote request failed for %d symbols (%s); falling back to Yahoo",
+                "CoinGecko quote request failed for %d symbols (%s); falling back to the backup quote source",
                 len(crypto), _error_summary(exc),
             )
             equities.extend(crypto)
@@ -53,16 +36,14 @@ async def get_quotes(symbols: list[str]) -> dict[str, dict]:
     if equities:
         try:
             out.update(await yahoo_client.get_quotes(equities))
-        except Exception as exc:  # noqa: BLE001 - crypto may still have succeeded
-            failures.append(("Yahoo Finance", exc))
+        except Exception as exc:
+            failures.append(("Market quotes", exc))
             logger.warning(
-                "Yahoo quote request failed for %d symbols (%s)",
+                "Quote request failed for %d symbols (%s)",
                 len(equities), _error_summary(exc),
             )
 
     if failures and not out:
-        # Raise the last provider failure (normally the fallback attempt) so
-        # the caller can return 503 / back off instead of reporting false data.
         provider, exc = failures[-1]
         logger.error("all market-data paths failed; last failure from %s", provider)
         raise exc

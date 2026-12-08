@@ -1,11 +1,5 @@
 name: Train market model
 
-# Recursive training: every run starts from the model already committed in
-# backend/models/ and learns only the trading days it hasn't seen, across every
-# NSE equity. It also refreshes models/market_snapshot.json (whole-market
-# returns, volatility, trend, size) that Tiberius AI uses for market scans.
-# The updated files are committed back, so the next deploy ships the smarter
-# model. Needs the AI_MODEL_KEY repository secret (same value as production).
 on:
   workflow_dispatch:
     inputs:
@@ -17,7 +11,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: "17 22 * * 0"   # Sundays 22:17 UTC (Monday 03:47 IST), after the week's data settles
+    - cron: "17 22 * * 0"
 
 permissions:
   contents: write
@@ -43,7 +37,6 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Train (continues from the committed model)
         env:
-          # Must match AI_MODEL_KEY (or APP_SECRET_KEY) on your production backend.
           AI_MODEL_KEY: ${{ secrets.AI_MODEL_KEY }}
           APP_SECRET_KEY: ${{ secrets.AI_MODEL_KEY }}
         run: >

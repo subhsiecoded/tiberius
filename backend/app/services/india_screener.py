@@ -1,11 +1,3 @@
-"""Best-effort NSE-wide equity screener.
-
-The universe is sourced from NSE's published equity master list. Quotes are
-retrieved from Yahoo Finance's unofficial quote endpoint in bounded batches.
-This is suitable for personal research, not an exchange-grade live feed or
-execution system. Partial provider coverage is reported explicitly.
-"""
-
 import asyncio
 import json
 import logging
@@ -32,7 +24,7 @@ _scan_lock = asyncio.Lock()
 
 
 class ScreenerUnavailable(Exception):
-    """Raised when no usable market quotes could be retrieved."""
+    pass
 
 
 def _finite_number(value: Any) -> float | None:
@@ -44,11 +36,10 @@ def _finite_number(value: Any) -> float | None:
 
 
 def _enrich_rows(universe_rows: list[dict], quote_map: dict[str, dict]) -> list[dict]:
-    """Join NSE identity data to Yahoo quote snapshots and derive metrics."""
     output: list[dict] = []
     for instrument in universe_rows:
-        yahoo_symbol = instrument["yahoo_symbol"]
-        quote = quote_map.get(yahoo_symbol)
+        ticker_symbol = instrument["ticker"]
+        quote = quote_map.get(ticker_symbol)
         if not quote:
             continue
 
@@ -71,7 +62,7 @@ def _enrich_rows(universe_rows: list[dict], quote_map: dict[str, dict]) -> list[
             day_range_position = round(max(0.0, min(100.0, (price - day_low) / (day_high - day_low) * 100)), 1)
 
         output.append({
-            "symbol": yahoo_symbol,
+            "symbol": ticker_symbol,
             "nse_symbol": instrument["symbol"],
             "name": instrument.get("name") or instrument["symbol"],
             "series": instrument.get("series"),
@@ -107,7 +98,7 @@ def _enrich_rows(universe_rows: list[dict], quote_map: dict[str, dict]) -> list[
 
 
 async def _fetch_snapshot(rows: list[dict]) -> tuple[list[dict], int]:
-    symbols = [row["yahoo_symbol"] for row in rows]
+    symbols = [row["ticker"] for row in rows]
     chunks = [symbols[i:i + BATCH_SIZE] for i in range(0, len(symbols), BATCH_SIZE)]
     semaphore = asyncio.Semaphore(MAX_CONCURRENT_BATCHES)
     failed_batches = 0
@@ -143,7 +134,6 @@ async def _load_snapshot(series: str | None, force_refresh: bool = False) -> dic
             return cached_snapshot
 
     async with _scan_lock:
-        # A concurrent request may have populated the cache while this one waited.
         cached = store.get(cache_key)
         if cached:
             cached_snapshot = json.loads(cached)
@@ -176,11 +166,6 @@ async def _load_snapshot(series: str | None, force_refresh: bool = False) -> dic
 
 
 async def market_rows(series: str | None = "EQ", max_age: int = ADVISOR_MAX_AGE_SECONDS) -> dict:
-    """Whole-market quote snapshot for Tiberius AI's market scan.
-
-    Analysis questions don't need tick-fresh quotes, so a scan up to
-    `max_age` seconds old is reused instead of re-quoting ~2,000 stocks.
-    """
     cached = store.get(ADVISOR_CACHE_PREFIX + (series or "ALL"))
     if cached:
         snapshot = json.loads(cached)
@@ -246,7 +231,6 @@ def rank_snapshot(
     sort_by: str | None = None,
     order: str = "auto",
 ) -> dict:
-    """Pure filter/rank/page function; can be tested without network access."""
     categories = {"gainers", "losers", "active", "turnover", "unusual-volume", "all"}
     if category not in categories:
         raise ValueError(f"Unsupported category: {category}")
@@ -325,7 +309,7 @@ def rank_snapshot(
             "age_seconds": age_seconds,
             "series": snapshot.get("series", "EQ"),
             "cache_ttl_seconds": CACHE_TTL_SECONDS,
-            "provider": "Yahoo Finance unofficial quote endpoint",
+            "provider": "Market quote snapshot",
             "data_note": "Best-effort market snapshots; not an exchange-certified real-time feed. Quote availability and delay vary by instrument.",
         },
     }

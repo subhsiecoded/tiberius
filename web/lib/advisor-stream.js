@@ -1,7 +1,3 @@
-// Client helper: POST a question to Tiberius AI and read the server-sent
-// event stream - `progress` events while it researches, then `answer`.
-// Falls back to the plain JSON endpoint if streaming isn't available.
-
 function parseEvents(buffer, onEvent) {
     let index;
     while ((index = buffer.indexOf("\n\n")) !== -1) {
@@ -17,7 +13,6 @@ function parseEvents(buffer, onEvent) {
             try {
                 onEvent(event, JSON.parse(data.join("\n")));
             } catch {
-                // ignore a malformed event rather than failing the whole answer
             }
         }
     }

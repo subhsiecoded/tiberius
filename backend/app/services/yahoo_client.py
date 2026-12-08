@@ -1,28 +1,14 @@
-"""Thin client for Yahoo Finance's public, unauthenticated endpoints.
-
-These are unofficial - not a documented, licensed API, and Yahoo can change
-or rate-limit them without notice. They're used here because they're the
-only genuinely zero-config way to get search/quote/candle data across
-global exchanges without an API key, a broker account, or a login - which
-is exactly the point of this build right now. If you later need an SLA or
-heavier volume, swap this module for a licensed provider (Finnhub, Polygon,
-Twelve Data, ...) behind the same three functions; nothing else in the app
-needs to change.
-"""
-
 import logging
 import time
 import asyncio
 import math
 
 import httpx
+from app.services import branding
 
 logger = logging.getLogger("tiberius.yahoo")
 
 _BASE_HEADERS = {
-    # An unauthenticated User-Agent is more likely to be rate-limited/blocked
-    # than a normal browser UA - this isn't spoofing identity, just not
-    # announcing "I am a bare HTTP client" to a free, undocumented endpoint.
     "User-Agent": "Mozilla/5.0 (compatible; tiberius/1.0)"
 }
 
@@ -34,9 +20,6 @@ BOOTSTRAP_URL = "https://fc.yahoo.com/"
 CRUMB_URL = "https://query1.finance.yahoo.com/v1/test/getcrumb"
 CRUMB_TTL_SECONDS = 15 * 60
 
-# Reuse one cookie jar for the Yahoo session. The v7 quote endpoint now
-# commonly returns HTTP 401 unless the request carries a session cookie and
-# the matching crumb. The v8 chart endpoint remains a separate path.
 _http_client: httpx.AsyncClient | None = None
 _crumb: str | None = None
 _crumb_expires_at = 0.0
@@ -51,7 +34,6 @@ def _session_client() -> httpx.AsyncClient:
 
 
 async def _get_crumb(*, force: bool = False, stale_crumb: str | None = None) -> str:
-    """Create/reuse a Yahoo cookie+crumb session for crumb-protected v7 APIs."""
     global _crumb, _crumb_expires_at
     if stale_crumb and _crumb and _crumb != stale_crumb and time.time() < _crumb_expires_at:
         return _crumb
@@ -59,27 +41,23 @@ async def _get_crumb(*, force: bool = False, stale_crumb: str | None = None) -> 
         return _crumb
 
     async with _crumb_lock:
-        # Several parallel screener batches may all receive a 401 for the same
-        # old crumb. Only the first needs to refresh it; the rest reuse it.
         if stale_crumb and _crumb and _crumb != stale_crumb and time.time() < _crumb_expires_at:
             return _crumb
         if not force and _crumb and time.time() < _crumb_expires_at:
             return _crumb
 
         client = _session_client()
-        # fc.yahoo.com establishes the A1 session cookie. It may return a
-        # non-200 status while still setting cookies, so do not require 200.
         try:
             await client.get(BOOTSTRAP_URL)
         except httpx.HTTPError as exc:
-            logger.warning("Yahoo cookie bootstrap request failed: %s", exc)
+            logger.warning("Quote session bootstrap request failed: %s", exc)
 
         response = await client.get(CRUMB_URL)
         response.raise_for_status()
         crumb = response.text.strip()
         if not crumb or crumb.startswith("{") or "unauthorized" in crumb.lower():
             raise httpx.HTTPStatusError(
-                "Yahoo did not return a usable session crumb",
+                "The quote service did not return a usable session crumb",
                 request=response.request,
                 response=response,
             )
@@ -89,12 +67,10 @@ async def _get_crumb(*, force: bool = False, stale_crumb: str | None = None) -> 
 
 
 async def _quote_response(symbols: list[str]) -> dict:
-    """Call Yahoo v7 quote with a valid cookie/crumb pair, refreshing once on 401."""
     client = _session_client()
     crumb = await _get_crumb()
     response = await client.get(QUOTE_URL, params={"symbols": ",".join(symbols), "crumb": crumb})
     if response.status_code == 401:
-        # Crumbs are bound to their cookie jar and can expire/revoke early.
         crumb = await _get_crumb(force=True, stale_crumb=crumb)
         response = await client.get(QUOTE_URL, params={"symbols": ",".join(symbols), "crumb": crumb})
     response.raise_for_status()
@@ -102,16 +78,14 @@ async def _quote_response(symbols: list[str]) -> dict:
 
 
 def error_summary(exc: Exception) -> str:
-    """Return provider diagnostics without leaking session cookies or crumb query parameters."""
     if isinstance(exc, httpx.HTTPStatusError):
         request = exc.request
         response = exc.response
         return f"HTTP {response.status_code} from {request.url.host}{request.url.path}"
-    return f"{type(exc).__name__}: {str(exc)[:180]}"
+    return branding.scrub(f"{type(exc).__name__}: {str(exc)[:180]}")
 
 
 async def close() -> None:
-    """Close the shared Yahoo HTTP session during FastAPI shutdown."""
     global _http_client, _crumb, _crumb_expires_at
     if _http_client is not None and not _http_client.is_closed:
         await _http_client.aclose()
@@ -119,18 +93,12 @@ async def close() -> None:
     _crumb = None
     _crumb_expires_at = 0.0
 
-# category -> Yahoo's own predefined screener id. These best-effort endpoints
-# are called with the same cookie/crumb session as quote requests.
 _MOVER_SCREENER_IDS = {
     "gainers": "day_gainers",
     "losers": "day_losers",
     "active": "most_actives",
 }
 
-# Our interval names -> Yahoo's chart API interval + how far back "range" goes.
-# Yahoo limits how much history you can pull at fine resolutions (e.g. 1m
-# data is capped to the last ~7 days) - this maps our UI's choices to
-# ranges that are actually valid.
 _INTERVAL_MAP: dict[str, tuple[str, str]] = {
     "1m": ("1m", "5d"),
     "5m": ("5m", "1mo"),
@@ -142,9 +110,6 @@ _INTERVAL_MAP: dict[str, tuple[str, str]] = {
 
 
 async def search(query: str, limit: int = 10) -> list[dict]:
-    """Global symbol search across every exchange Yahoo indexes - this is
-    what makes "entire world stocks" possible with zero setup.
-    """
     async with httpx.AsyncClient(headers=_BASE_HEADERS, timeout=5.0) as client:
         resp = await client.get(SEARCH_URL, params={"q": query, "quotesCount": limit, "newsCount": 0})
         resp.raise_for_status()
@@ -167,10 +132,6 @@ async def search(query: str, limit: int = 10) -> list[dict]:
 
 
 async def get_quotes(symbols: list[str]) -> dict[str, dict]:
-    """Batch quote fetch - one HTTP call for the whole watchlist, not one
-    per symbol. Returns a dict keyed by symbol; a symbol Yahoo doesn't
-    recognize is simply absent from the result rather than raising.
-    """
     if not symbols:
         return {}
     data = await _quote_response(symbols)
@@ -208,10 +169,6 @@ async def get_quotes(symbols: list[str]) -> dict[str, dict]:
             "eps_ttm": row.get("epsTrailingTwelveMonths"),
             "dividend_yield_pct": row.get("dividendYield") if row.get("dividendYield") is not None else (
                 row["trailingAnnualDividendYield"] * 100 if isinstance(row.get("trailingAnnualDividendYield"), (int, float)) else None),
-            # Top-of-book only - Yahoo's free feed has no real depth-of-market.
-            # Present for many (mostly US) tickers, absent for plenty of
-            # international ones; the caller treats missing fields as
-            # "not available," never fabricates them.
             "bid": row.get("bid"),
             "ask": row.get("ask"),
             "bid_size": row.get("bidSize"),
@@ -225,13 +182,6 @@ async def get_quotes(symbols: list[str]) -> dict[str, dict]:
 
 
 async def get_movers(category: str, count: int = 10) -> list[dict]:
-    """Day gainers/losers/most-active, US market - Yahoo's predefined
-    screener endpoint. This one's reverse-engineered from observed behavior
-    rather than documented: the response shape is best-effort-parsed, and
-    this returns an empty list rather than raising if Yahoo changes it,
-    so a broken movers panel degrades quietly instead of taking the rest
-    of the app down with it.
-    """
     screener_id = _MOVER_SCREENER_IDS.get(category)
     if screener_id is None:
         raise ValueError(f"Unknown mover category '{category}' - expected one of {list(_MOVER_SCREENER_IDS)}")
@@ -275,7 +225,6 @@ async def get_movers(category: str, count: int = 10) -> list[dict]:
 
 
 def _parse_candles_payload(data: dict) -> list[dict]:
-    """Normalize Yahoo chart data and safely discard incomplete OHLC bars."""
     if not isinstance(data, dict):
         return []
     chart_root = data.get("chart")
@@ -310,7 +259,7 @@ def _parse_candles_payload(data: dict) -> list[dict]:
         values = [finite_number(fields[name][index]) if index < len(fields[name]) else None
                   for name in ("open", "high", "low", "close")]
         if any(value is None for value in values):
-            continue  # Yahoo pads gaps (halts, pre-market) with nulls.
+            continue
         try:
             ts = int(timestamp)
         except (TypeError, ValueError, OverflowError):
@@ -327,18 +276,10 @@ def _parse_candles_payload(data: dict) -> list[dict]:
     return candles
 
 
-# Longer lookbacks the AI advisor may request for daily/weekly bars only.
-# Whitelisted so a caller can never inject arbitrary query values upstream.
 _HISTORY_RANGES = {"1y", "2y", "5y", "10y"}
 
 
 async def get_candles(symbol: str, interval: str, history_range: str | None = None) -> list[dict]:
-    """Fetch chart history with a second Yahoo edge as a bounded fallback.
-
-    Yahoo's public chart endpoint occasionally returns 429/5xx from one edge.
-    The alternate host is tried once before the caller falls back to its last
-    cached snapshot or reports the provider as unavailable.
-    """
     yahoo_interval, yahoo_range = _INTERVAL_MAP.get(interval, ("1d", "1y"))
     if history_range is not None:
         if history_range not in _HISTORY_RANGES or interval not in {"1d", "1w"}:
@@ -358,17 +299,15 @@ async def get_candles(symbol: str, interval: str, history_range: str | None = No
                 candles = _parse_candles_payload(data)
                 if candles:
                     return candles
-                # A valid empty chart response usually means an unsupported
-                # ticker/interval, so do not issue repeated calls to Yahoo.
                 return []
             except httpx.HTTPStatusError as exc:
                 last_error = exc
                 if exc.response.status_code not in {408, 425, 429, 500, 502, 503, 504}:
                     raise
-                logger.warning("Yahoo chart edge %s returned HTTP %s for %s", host, exc.response.status_code, symbol)
+                logger.warning("Chart edge %s returned HTTP %s for %s", host, exc.response.status_code, symbol)
             except (httpx.TimeoutException, httpx.RequestError) as exc:
                 last_error = exc
-                logger.warning("Yahoo chart edge %s failed for %s (%s)", host, symbol, type(exc).__name__)
+                logger.warning("Chart edge %s failed for %s (%s)", host, symbol, type(exc).__name__)
 
     if last_error is not None:
         raise last_error

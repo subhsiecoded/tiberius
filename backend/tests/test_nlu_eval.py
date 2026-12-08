@@ -1,5 +1,3 @@
-"""Tiberius AI must understand plain-language questions the way a person means them."""
-
 import pytest
 
 from advisor_eval_cases import CASES

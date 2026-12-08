@@ -63,7 +63,7 @@ def test_coverage_metadata_is_explicit():
 
 def test_nse_identity_is_joined_to_quote_and_relative_volume_is_derived():
     rows = [{
-        "symbol": "RELIANCE", "yahoo_symbol": "RELIANCE.NS",
+        "symbol": "RELIANCE", "ticker": "RELIANCE.NS",
         "name": "Reliance Industries Limited", "series": "EQ", "isin": "INE002A01018",
     }]
     quotes = {
@@ -86,7 +86,7 @@ def test_scan_uses_cached_snapshot_between_refreshes(monkeypatch):
     from app.services.memory_store import store
 
     instruments = [{
-        "symbol": "RELIANCE", "yahoo_symbol": "RELIANCE.NS",
+        "symbol": "RELIANCE", "ticker": "RELIANCE.NS",
         "name": "Reliance Industries Limited", "series": "EQ", "isin": "INE002A01018",
     }]
     calls = {"count": 0}

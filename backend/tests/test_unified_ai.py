@@ -1,5 +1,3 @@
-"""One Tiberius AI: the engine always analyses, a connected language model writes, failures fall back silently."""
-
 import asyncio
 from types import SimpleNamespace
 
@@ -52,7 +50,7 @@ def run(mode="auto"):
 def test_language_model_writes_from_the_engine_analysis(wired):
     out = run()
     assert out["answer"] == "Considered answer"
-    assert wired["analysis"]["intent"] == "pick"                       # the model saw the engine's analysis
+    assert wired["analysis"]["intent"] == "pick"
     assert [s["title"] for s in out["reasoning"]] == ["Understood the question", "Wrote the answer"]
     assert out["engine"] == "tiberius" and out["intent"] == "pick" and out["elapsed_ms"] == 2900
 
@@ -60,11 +58,11 @@ def test_language_model_writes_from_the_engine_analysis(wired):
 def test_provider_failure_falls_back_silently_and_rests_the_model(wired):
     wired["fail"] = 402
     out = run()
-    assert out["answer"] == ENGINE_RESULT["answer"]                     # no "unavailable" banner
+    assert out["answer"] == ENGINE_RESULT["answer"]
     assert "unavailable" not in out["answer"].lower()
     assert not llm_advisor.available()
     run()
-    assert wired["llm"] == 1                                            # rested: not called again
+    assert wired["llm"] == 1
 
 
 def test_instant_mode_skips_the_language_model(wired):

@@ -18,10 +18,6 @@ class ChartHeader(Static):
 
 
 class ChartBody(Static):
-    """Renders the ASCII chart sized to however big this widget actually
-    is right now - recomputed on every refresh rather than assuming a
-    fixed terminal size, so it stays correct across resizes.
-    """
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)

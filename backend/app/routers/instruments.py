@@ -11,10 +11,6 @@ router = APIRouter(prefix="/api/instruments", tags=["instruments"])
 @router.get("/search")
 @limiter.limit("60/minute")
 async def search_instruments(request: Request, q: str = Query(..., min_length=1)) -> list[dict]:
-    """Search across every exchange Yahoo indexes - equities, ETFs, indices,
-    crypto, FX - so the command palette can jump to literally any global
-    ticker without a pre-seeded instruments table or a login.
-    """
     try:
         return await yahoo_client.search(q)
     except (httpx.HTTPError, httpx.TimeoutException) as exc:
@@ -32,18 +28,6 @@ async def search_india(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict:
-    """The complete, authoritative NSE equity universe (~2,000 symbols) -
-    not a fuzzy search result but NSE's own published list (see
-    services/nse_universe.py). Every `yahoo_symbol` returned here (e.g.
-    "RELIANCE.NS") plugs directly into /api/market/quote, /candles,
-    /indicators unchanged - same Yahoo-backed data path as everything else.
-
-    With `q`: ranked search (symbol-prefix matches first) across the
-    whole universe. Without it: a paginated browse of the full list, in
-    NSE's own file order, via `limit`/`offset` - this is what makes
-    "browse the entire India stock market" actually literal rather than
-    just a search box.
-    """
     series_filter = series or None
     try:
         await nse_universe.ensure_loaded()

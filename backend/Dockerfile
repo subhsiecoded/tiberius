@@ -9,12 +9,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Run as an unprivileged user: a compromised process cannot modify the
-# installed code or the system. Only ./data (the AI model) is writable.
 RUN useradd --system --uid 10001 --home-dir /app tiberius \
     && mkdir -p /app/data && chown tiberius:tiberius /app/data
 COPY --chown=root:root app ./app
-# The market-trained model and whole-market snapshot ship with the image.
 COPY --chown=root:root models ./models
 
 USER tiberius

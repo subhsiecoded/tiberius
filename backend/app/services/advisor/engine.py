@@ -1,20 +1,3 @@
-"""Tiberius Advisor - the built-in, self-hosted research engine.
-
-Pipeline for every question (no external AI service involved):
-
-1. Understand - `nlu.parse` extracts intent, sectors, instruments, money,
-   horizon and risk; the saved investor profile fills the gaps.
-2. Research - quotes, multi-year price statistics and the reinforcement-
-   learning quant agent (5/10/20-day ensemble) run concurrently, each with a
-   hard time budget so one slow provider never stalls the answer.
-3. Decide - a transparent blend of the long-run risk-adjusted score (price
-   history) and the quant agent's conviction, weighted by the user's horizon;
-   the quant agent only gets a say when its own out-of-sample record shows an
-   edge.
-4. Write - a structured note: bottom line, evidence tables, recommendation
-   with position sizes, execution plan, risks, and what would change the view.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -73,10 +56,6 @@ EXAMPLES = [
 ]
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Research primitives (each bounded in time; failures degrade, never crash)
-# ──────────────────────────────────────────────────────────────────────────
-
 async def _bounded(coro, seconds: float, label: str, trace: list[dict]):
     progress.notify(label)
     started = time.monotonic()
@@ -84,7 +63,7 @@ async def _bounded(coro, seconds: float, label: str, trace: list[dict]):
         result = await asyncio.wait_for(coro, timeout=seconds)
         trace.append({"tool": label, "ms": int((time.monotonic() - started) * 1000)})
         return result
-    except Exception as exc:  # noqa: BLE001 - one failed data source must never sink the whole answer
+    except Exception as exc:
         trace.append({"tool": label, "error": type(exc).__name__})
         logger.info(json.dumps({"event": "advisor_step_failed", "step": label, "error": type(exc).__name__}))
         return None
@@ -99,8 +78,8 @@ async def _stats_one(symbol: str) -> tuple[str, dict | None]:
         candles = await get_candle_snapshot(symbol, "1d", fresh_ttl=3600, history_range="5y")
         stats = await asyncio.to_thread(price_history_stats, candles)
         ordered = sorted((c for c in candles if c.get("close")), key=lambda c: c["ts"])
-        stats["_closes"] = [float(c["close"]) for c in ordered[-260:]]  # for correlation checks
-        stats["_tech"] = technicals.read(ordered[-300:])                 # support/resistance, MACD, ATR...
+        stats["_closes"] = [float(c["close"]) for c in ordered[-260:]]
+        stats["_tech"] = technicals.read(ordered[-300:])
         return symbol, stats
     except (httpx.HTTPError, ValueError, KeyError):
         return symbol, None
@@ -138,19 +117,13 @@ def _model_proven(quant: dict | None) -> bool:
     return bool(quant) and quant.get("track_record", {}).get("verdict") in ("edge", "weak_edge")
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Scoring
-# ──────────────────────────────────────────────────────────────────────────
-
 def _rank_scores(values: dict[str, float]) -> dict[str, float]:
-    """Map raw values to 0..1 by rank (robust to outliers)."""
     ordered = sorted(values, key=lambda k: values[k])
     n = len(ordered)
     return {k: (i / (n - 1) if n > 1 else 0.5) for i, k in enumerate(ordered)}
 
 
 def _window_quality(stats: dict, lookback: float | None) -> float | None:
-    """Risk-adjusted return over the period the user asked about (default: the long run)."""
     if not lookback:
         return long_term_score(stats)
     ret = stats.get("return_pct", {}).get(market_scan.window_key(lookback))
@@ -163,7 +136,6 @@ def _window_quality(stats: dict, lookback: float | None) -> float | None:
 
 def score_universe(symbols: list[str], stats: dict[str, dict], quant: dict | None, horizon_years: float | None,
                    lookback_years: float | None = None) -> list[dict]:
-    """Blend price-history quality and model conviction, weighted by horizon."""
     lt_raw = {s: _window_quality(stats[s], lookback_years) for s in symbols if s in stats}
     lt_raw = {s: v for s, v in lt_raw.items() if v is not None}
     lt_rank = _rank_scores(lt_raw)
@@ -207,10 +179,6 @@ def score_universe(symbols: list[str], stats: dict[str, dict], quant: dict | Non
     out.sort(key=lambda r: r["score"], reverse=True)
     return out
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Formatting helpers
-# ──────────────────────────────────────────────────────────────────────────
 
 def _pct(value: float | None, digits: int = 1, sign: bool = True) -> str:
     if value is None:
@@ -277,10 +245,6 @@ def _movers_table(symbols: list[str], quotes: dict[str, dict], direction: str, l
                                                    _pct(r.get("change_pct"), 2)] for r in rows[:limit]])
     return table, rows
 
-
-# ──────────────────────────────────────────────────────────────────────────
-# Intent handlers
-# ──────────────────────────────────────────────────────────────────────────
 
 def _pretty(name: str | None, symbol: str) -> str:
     if symbol in NAMES or not name:
@@ -376,8 +340,6 @@ async def _market_pick(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[
     proven = bool(quant) and quant.get("track_record", {}).get("verdict") in ("edge", "weak_edge")
     level, why_level = insight.confidence(ranked, picks, proven, regime, len(stats) / max(len(universe), 1))
     rs.add("Judged my confidence", f"{level.capitalize()}: " + "; ".join(why_level) + ".")
-    # Prefer the whole market's median P/E; the shortlist's is a fallback and is labelled as such,
-    # because momentum shortlists are pricier than the market and mixing the two misleads.
     if (regime or {}).get("median_pe"):
         median_pe, pe_basis = regime["median_pe"], "market"
     else:
@@ -598,7 +560,6 @@ def _peers_for(symbol: str) -> tuple[str | None, list[str]]:
 
 
 def _cached_regime() -> dict | None:
-    """Market backdrop from a recent whole-market scan, if one is cached (never triggers a scan)."""
     raw = store.get("india-screener:advisor:EQ")
     if not raw:
         return None
@@ -644,7 +605,6 @@ async def _analyze(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str,
     trend = m["trend"]
     r = st["return_pct"]
 
-    # Is the recent move about this company, or the whole sector?
     peer_1m = [stats[p]["return_pct"].get("1m") for p in peers if p in stats and stats[p]["return_pct"].get("1m") is not None]
     peer_move = statistics.median(peer_1m) if peer_1m else None
     own_1m = r.get("1m")
@@ -660,7 +620,6 @@ async def _analyze(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str,
     if move_note:
         rs.add("Separated company from sector", move_note[:1].upper() + move_note[1:] + ".")
 
-    # Valuation against peers.
     pe = _num_or_none(quote.get("trailing_pe"))
     eps = _num_or_none(quote.get("eps_ttm"))
     peer_pes = [_num_or_none(quotes.get(p, {}).get("trailing_pe")) for p in peers]
@@ -669,7 +628,6 @@ async def _analyze(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str,
     if valuation:
         rs.add("Checked valuation", f"{valuation[:1].upper()}{valuation[1:]}" + (" (peer median)." if peer_pe else "."))
 
-    # Stance: start from the peer ranking and trend, then let valuation and the model adjust it.
     reasons = []
     if pct_rank >= 0.66:
         stance = "Accumulate" if trend != "downtrend" else "Accumulate gradually"
@@ -695,7 +653,6 @@ async def _analyze(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str,
         reasons.append("and the quant model shows high conviction across horizons")
     rs.add("Decided the stance", f"{stance}: {name} " + ", ".join(reasons) + ".")
 
-    # Confidence: how decisive is the evidence?
     margin = min(abs(pct_rank - 0.66), abs(pct_rank - 0.33))
     proven = _model_proven(quant)
     level = "high" if margin > 0.2 and len(ranked) >= 6 and proven else "moderate" if margin > 0.1 or proven else "low"
@@ -768,7 +725,7 @@ async def _analyze(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str,
     aspects = desk.aspects_for(q.text)
     extras = await desk.stock_extras(symbol, aspects, st.get("_tech"), trace, rs, q.text)
     if aspects and extras and aspects[0] in ("technical", "fundamental", "dividend", "profile"):
-        parts.insert(1, extras.pop(0))   # lead with what was asked
+        parts.insert(1, extras.pop(0))
     parts.extend(extras)
     parts.append("## Versus peers\n" + _scorecard(ranked, limit=6) + f"\n\n{_model_line(quant)}")
 
@@ -827,7 +784,6 @@ async def _compare(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str,
         rows.append([f"**{r['name']}**", _price(quote.get("ltp")), _pct(quote.get("change_pct"), 2),
                      f"{_pct(r['cagr_pct'])} ({r['cagr_window']})", _pct(r["vol_pct"], sign=False), _pct(r["max_dd_pct"]),
                      f"{r['pe']:.0f}" if r.get("pe") else "-", r["kind"], r["trend"], f"{r['score']:.2f}"])
-    # When would the runner-up be the better choice? Find where it genuinely beats the winner.
     edges = []
     if (runner.get("vol_pct") or 99) < (winner.get("vol_pct") or 0) - 3:
         edges.append(f"you value stability - {runner['name']} swings less ({runner['vol_pct']:.0f}% vs {winner['vol_pct']:.0f}% volatility)")
@@ -1021,14 +977,9 @@ def _help(text: str = "") -> tuple[str, list[str]]:
             "Mention your amount, horizon and risk appetite (or save them in Profile) and every answer is sized for you."), EXAMPLES[:4]
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Entry point
-# ──────────────────────────────────────────────────────────────────────────
-
 async def answer(prompt: str, profile: dict | None = None, history: list[dict] | None = None) -> dict:
     started = time.monotonic()
     q = nlu.parse(prompt)
-    # Follow-ups like "and for 10 years?" inherit instruments from the last question.
     if history and not q.symbols and not q.sectors and q.intent in ("help", "plan", "pick"):
         for turn in reversed(history):
             if turn.get("role") == "user":
@@ -1082,7 +1033,7 @@ async def answer(prompt: str, profile: dict | None = None, history: list[dict] |
         rs.add("Looked it up", f"Answered from Tiberius's market knowledge base (topic: {q.term}).")
         body, follow = _learn(q)
     else:
-        topic = knowledge.match(q.text)  # last resort: anything in the knowledge base
+        topic = knowledge.match(q.text)
         looked = None
         if topic and len(q.text.split()) > 2:
             q.term, q.intent = topic[0], "learn"
@@ -1104,7 +1055,7 @@ async def answer(prompt: str, profile: dict | None = None, history: list[dict] |
     elif q.intent in ("fund", "options", "pulse", "global", "sectors", "screen", "portfolio"):
         text = f"{body}\n\n---\n_Data as of {as_of}, analysed by Tiberius._ {DISCLAIMER}"
     else:
-        text = (f"{body}\n\n---\n_Data as of {as_of}: live quotes and up to 5 years of daily NSE prices (Yahoo Finance), "
+        text = (f"{body}\n\n---\n_Data as of {as_of}: live quotes and up to 5 years of daily NSE prices, "
                 f"analysed by Tiberius._ {DISCLAIMER}")
     elapsed = int((time.monotonic() - started) * 1000)
     logger.info(json.dumps({"event": "advisor_answer", "intent": q.intent, "ms": elapsed,

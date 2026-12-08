@@ -47,7 +47,6 @@ def _compact(value) -> str:
 
 
 class IndiaScreenerScreen(ModalScreen):
-    """Full-screen, keyboard-first NSE screener with auto-refresh and detail drilldown."""
 
     BINDINGS = [
         Binding("escape", "close", "Close"),
@@ -134,7 +133,7 @@ class IndiaScreenerScreen(ModalScreen):
         meta_text.append(f"ADV {meta.get('advancers', 0)} / DEC {meta.get('decliners', 0)} / FLAT {meta.get('unchanged', 0)}   ", style="#00b030")
         meta_text.append(f"SERIES {meta.get('series', 'EQ')}   ", style="#00b030")
         meta_text.append(f"CACHE {meta.get('cache_ttl_seconds', 60)}s   ", style="#006622")
-        meta_text.append("YAHOO SNAPSHOT · NOT EXCHANGE-CERTIFIED LIVE DATA", style="#c18b35")
+        meta_text.append("MARKET SNAPSHOT · NOT EXCHANGE-CERTIFIED LIVE DATA", style="#c18b35")
         self.query_one("#screener-meta", Static).update(meta_text)
         warning = ""
         if meta.get("failed_batches"):
@@ -288,7 +287,6 @@ class IndiaScreenerScreen(ModalScreen):
 
 
 class IndiaStockDetailScreen(ModalScreen):
-    """Drill-down view for quote metrics, OHLC chart and technical indicators."""
 
     BINDINGS = [
         Binding("escape", "close", "Back"),
@@ -380,7 +378,7 @@ class IndiaStockDetailScreen(ModalScreen):
         else:
             chart_text.append("No daily candle history available", style="#006622")
 
-        note = Text("Market data: Yahoo Finance snapshot · volume/turnover are indicative · not an execution feed", style="#c18b35")
+        note = Text("Market data: snapshot · volume/turnover are indicative · not an execution feed", style="#c18b35")
         return Group(Panel(summary, title="QUOTE & MARKET STATISTICS", border_style="#006622"), indicator_table, Panel(chart_text, border_style="#006622"), note)
 
     def action_close(self) -> None:

@@ -1,7 +1,5 @@
 const production = process.env.NODE_ENV === "production";
 
-// Static hardening headers for every response. The Content-Security-Policy
-// is per-request (it carries a fresh nonce) and is set in proxy.js.
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },

@@ -5,16 +5,10 @@ from textual.widgets import Static
 
 
 def build_tape_text(entries: list[tuple[str, float, bool]], offset: int, width: int) -> str:
-    """Pure function: given (symbol, price, is_up) entries, a scroll
-    offset, and a target width, return the plain text window to display.
-    Separated from the widget so the scrolling math is testable without a
-    terminal - in particular, that it wraps around cleanly and never
-    returns a string shorter than `width` once there's enough content.
-    """
     if not entries:
         return " " * width
     segment = "   ".join(f"{sym} {price:.2f}{'▲' if up else '▼'}" for sym, price, up in entries)
-    padded = segment + "     "  # gap before it repeats
+    padded = segment + "     "
     if not padded:
         return " " * width
     doubled = padded * (width // max(len(padded), 1) + 2)

@@ -1,10 +1,6 @@
 import "server-only";
 import { createHmac, randomBytes } from "node:crypto";
 
-// Short-lived, single-use ticket for the backend's live-tick WebSocket.
-// The backend checks signature, scope, audience, issuer, expiry - and
-// remembers each `jti`, so a ticket leaked from a URL or log cannot be
-// replayed to open a second connection.
 export const WS_TICKET_AUDIENCE = "tiberius-ws";
 export const WS_TICKET_ISSUER = "tiberius-web";
 const TICKET_SECONDS = 60;

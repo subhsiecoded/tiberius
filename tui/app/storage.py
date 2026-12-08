@@ -25,7 +25,7 @@ def load_watchlist() -> list[str]:
     source = config.WATCHLIST_FILE
     legacy = getattr(config, "LEGACY_WATCHLIST_FILE", None)
     if not source.exists() and legacy is not None and legacy.exists():
-        source = legacy  # one-time pickup of a pre-rename watchlist
+        source = legacy
     try:
         raw = source.read_text()
         symbols = json.loads(raw)
@@ -33,7 +33,7 @@ def load_watchlist() -> list[str]:
             cleaned = _clean_symbols(symbols)
             if cleaned:
                 if source != config.WATCHLIST_FILE or cleaned != [s.upper() for s in symbols]:
-                    save_watchlist(cleaned)  # migrate polluted/duplicate/legacy files once
+                    save_watchlist(cleaned)
                 return cleaned
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         pass
@@ -45,10 +45,8 @@ def save_watchlist(symbols: list[str]) -> None:
         config.STATE_DIR.mkdir(parents=True, exist_ok=True)
         config.WATCHLIST_FILE.write_text(json.dumps(sorted(set(_clean_symbols(symbols)))))
     except OSError:
-        pass  # best-effort - a failed save just means it falls back to defaults next launch
+        pass
 
-
-# ── Advisor investor profile ─────────────────────────────────────────────
 
 PROFILE_KEYS = {"lump_sum": float, "monthly": float, "horizon_years": float, "risk": str, "goal": str}
 _PROFILE_ALIASES = {"amount": "lump_sum", "lumpsum": "lump_sum", "lump": "lump_sum", "sip": "monthly",
@@ -57,7 +55,6 @@ _UNITS = {"k": 1e3, "l": 1e5, "lakh": 1e5, "lakhs": 1e5, "cr": 1e7, "crore": 1e7
 
 
 def parse_profile_args(args: list[str]) -> dict:
-    """`amount=2L sip=10k horizon=5 risk=medium goal=house` -> clean dict."""
     out: dict = {}
     goal_words: list[str] = []
     for token in args:
@@ -108,7 +105,7 @@ def save_profile(profile: dict) -> None:
         if profile:
             config.PROFILE_FILE.write_text(json.dumps(profile))
             try:
-                config.PROFILE_FILE.chmod(0o600)  # personal finances: owner-only
+                config.PROFILE_FILE.chmod(0o600)
             except OSError:
                 pass
         elif config.PROFILE_FILE.exists():

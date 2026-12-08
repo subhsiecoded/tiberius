@@ -9,7 +9,6 @@ RUN npm run build && chown -R node:node /app/.next
 
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
-# Drop root: the official image ships an unprivileged `node` user.
 USER node
 EXPOSE 3000
 CMD ["npm", "run", "start"]

@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { hasValidSession, isSameOriginRequest } from "@/lib/auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Query strings are forwarded verbatim to the backend, so bound them.
 const MAX_QUERY_LENGTH = 2048;
 const ALLOWED_PARAM = /^[a-z_]{1,32}$/;
 function isAllowed(parts) {
@@ -78,7 +77,6 @@ export async function GET(request, context) {
     }
 }
 
-// Only one write endpoint is reachable from the browser: the AI advisor.
 const POST_PATHS = new Set(["ai/ask", "ai/ask/stream", "ai/briefing"]);
 const MAX_POST_BYTES = 64 * 1024;
 
@@ -113,8 +111,6 @@ export async function POST(request, context) {
             headers: { "Content-Type": "application/json", ...(backendToken ? { "X-Terminal-Server-Token": backendToken } : {}) },
             body,
             cache: "no-store",
-            // Research questions can involve several tool calls and web searches; stop
-            // working upstream as soon as the browser goes away.
             signal: AbortSignal.any([request.signal, AbortSignal.timeout(170000)])
         });
         if (streaming && upstream.ok && upstream.body) {

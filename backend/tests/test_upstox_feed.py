@@ -1,5 +1,3 @@
-"""Upstox live feed: protobuf decoding, instrument resolution, streaming with a fake socket."""
-
 import asyncio
 import gzip
 import io
@@ -12,8 +10,6 @@ from app.services.upstox import feed as upstox_feed
 from app.services.upstox import instruments
 from app.services.upstox.protobuf import decode_feed_response
 
-
-# ── a tiny protobuf encoder for building real wire-format frames ─────────
 
 def _varint(n: int) -> bytes:
     n &= (1 << 64) - 1
@@ -74,12 +70,10 @@ def response(kind, feeds=None, current_ts=None, segments=None):
     return body
 
 
-# ── decoding ──────────────────────────────────────────────────────────────
-
 def test_decodes_market_info_live_equity_and_index_feeds():
     info = decode_feed_response(response(2, current_ts=1765100000000, segments={"NSE_EQ": 2, "BSE_EQ": 0}))
     assert info["type"] == "market_info"
-    assert info["segment_status"] == {"NSE_EQ": "NORMAL_OPEN", "BSE_EQ": "PRE_OPEN_START"}   # 0 omitted on the wire
+    assert info["segment_status"] == {"NSE_EQ": "NORMAL_OPEN", "BSE_EQ": "PRE_OPEN_START"}
 
     msg = decode_feed_response(response(1, {"NSE_EQ|INE002A01018": equity_feed(1512.5, 1500.0, 1765100000123),
                                             "NSE_INDEX|Nifty 50": index_feed(25010.0, 24900.0, 1765100000456)},
@@ -88,7 +82,7 @@ def test_decodes_market_info_live_equity_and_index_feeds():
     tick = upstox_feed.to_tick("RELIANCE.NS", "NSE_EQ|INE002A01018", msg["feeds"]["NSE_EQ|INE002A01018"])
     assert tick["ltp"] == 1512.5 and tick["prev_close"] == 1500.0
     assert tick["change"] == 12.5 and tick["change_pct"] == pytest.approx(0.833, abs=1e-3)
-    assert tick["open"] == 1503.0 and tick["high"] == 1522.5 and tick["low"] == 1495.0   # the "1d" bar, not "I1"
+    assert tick["open"] == 1503.0 and tick["high"] == 1522.5 and tick["low"] == 1495.0
     assert tick["volume"] == 987654 and tick["avg_price"] == 1511.0
     assert len(tick["depth"]) == 5 and tick["depth"][0] == {"bid_qty": 100, "bid": 1512.45, "ask": 1512.55, "ask_qty": 90}
     assert tick["bid"] == 1512.45 and tick["ask_size"] == 90 and tick["exchange"] == "NSE"
@@ -97,8 +91,6 @@ def test_decodes_market_info_live_equity_and_index_feeds():
     index = upstox_feed.to_tick("^NSEI", "NSE_INDEX|Nifty 50", msg["feeds"]["NSE_INDEX|Nifty 50"])
     assert index["ltp"] == 25010.0 and index["high"] == 25060.0 and "depth" not in index
 
-
-# ── instrument resolution ─────────────────────────────────────────────────
 
 MASTER = [
     {"segment": "NSE_EQ", "instrument_key": "NSE_EQ|INE002A01018", "trading_symbol": "RELIANCE", "isin": "INE002A01018", "name": "RELIANCE INDUSTRIES LTD"},
@@ -114,7 +106,7 @@ MASTER = [
 
 def test_streams_the_master_in_small_chunks_and_keeps_only_equities_and_indices():
     raw = io.BytesIO(json.dumps(MASTER, indent=1).encode())
-    rows = list(instruments.iter_json_array(raw, chunk_size=17))      # objects split across many chunks
+    rows = list(instruments.iter_json_array(raw, chunk_size=17))
     assert len(rows) == len(MASTER)
     data = instruments.compact(rows)
     assert set(data["nse_eq"]) == {"RELIANCE", "TCS"} and "NSE_FO|36702" not in json.dumps(data)
@@ -124,7 +116,7 @@ def test_resolves_nse_bse_by_symbol_or_isin_and_indices_by_name():
     resolver = instruments.Resolver(instruments.compact(MASTER))
     assert resolver.key_for("RELIANCE.NS") == "NSE_EQ|INE002A01018"
     assert resolver.key_for("TCS.BO") == "BSE_EQ|INE467B01029"
-    assert resolver.key_for("RELIANCE.BO") == "BSE_EQ|500325"            # different BSE symbol, matched by ISIN
+    assert resolver.key_for("RELIANCE.BO") == "BSE_EQ|500325"
     assert resolver.key_for("^NSEI") == "NSE_INDEX|Nifty 50"
     assert resolver.key_for("^BSESN") == "BSE_INDEX|SENSEX"
     assert resolver.key_for("^CNXIT") is None and resolver.key_for("AAPL") is None
@@ -155,8 +147,6 @@ def test_gzip_round_trip(tmp_path):
         assert len(list(instruments.iter_json_array(raw))) == len(MASTER)
 
 
-# ── the stream, against a fake Upstox socket ──────────────────────────────
-
 class FakeSocket:
     def __init__(self, frames):
         self.frames = frames
@@ -175,7 +165,7 @@ class FakeSocket:
         return self._gen()
 
     async def _gen(self):
-        await asyncio.sleep(0.05)                  # let the first subscription go out
+        await asyncio.sleep(0.05)
         for frame in self.frames:
             yield frame
         await asyncio.sleep(0.2)
@@ -205,7 +195,7 @@ async def _stream_scenario(monkeypatch):
     frames = [
         response(2, current_ts=now_ms, segments={"NSE_EQ": 2, "NSE_INDEX": 2, "BSE_EQ": 2}),
         response(1, {"NSE_EQ|INE002A01018": equity_feed(1512.5, 1500.0, now_ms)}, current_ts=now_ms),
-        response(1, {"NSE_EQ|INE002A01018": m(1, ltpc(1513.0, now_ms + 900, 5, 1500.0)),          # ltpc-only update
+        response(1, {"NSE_EQ|INE002A01018": m(1, ltpc(1513.0, now_ms + 900, 5, 1500.0)),
                      "NSE_INDEX|Nifty 50": index_feed(25010.0, 24900.0, now_ms)}, current_ts=now_ms + 1000),
     ]
     sock = FakeSocket(frames)
@@ -233,13 +223,13 @@ async def _stream_scenario(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    request = json.loads(sock.sent[0].decode())            # binary frame, as Upstox requires
+    request = json.loads(sock.sent[0].decode())
     assert isinstance(sock.sent[0], bytes) and request["method"] == "sub" and request["data"]["mode"] == "full"
     assert set(request["data"]["instrumentKeys"]) == {"NSE_EQ|INE002A01018", "NSE_INDEX|Nifty 50"}
 
     reliance = [t for t in ticks if t["symbol"] == "RELIANCE.NS"]
-    assert reliance[-1]["ltp"] == 1513.0 and reliance[-1]["depth"][0]["bid"] == 1512.45   # depth kept from the full update
-    assert reliance[-1]["feed"] == "upstox" and reliance[-1]["source"] == "stream"
+    assert reliance[-1]["ltp"] == 1513.0 and reliance[-1]["depth"][0]["bid"] == 1512.45
+    assert reliance[-1]["feed"] == "exchange" and reliance[-1]["source"] == "stream"
     health = upstox_feed.state.snapshot()
     assert health["segments"]["NSE_EQ"] == "NORMAL_OPEN" and health["subscribed"] == 2
     assert health["latency_ms"]["p50"] is not None and not upstox_feed.state.connected
@@ -249,7 +239,7 @@ def test_instrument_cache_falls_back_to_temp_on_read_only_hosts(tmp_path, monkey
     read_only = tmp_path / "var" / "task" / "data"
     read_only.mkdir(parents=True)
     monkeypatch.setattr(instruments, "CACHE_FILE", read_only / "upstox_instruments.json")
-    monkeypatch.setattr(instruments.os, "access", lambda path, mode: "var" not in str(path))   # Vercel: code dir is read-only
+    monkeypatch.setattr(instruments.os, "access", lambda path, mode: "var" not in str(path))
     monkeypatch.setattr(instruments.tempfile, "gettempdir", lambda: str(tmp_path / "tmp"))
     path = instruments.cache_file()
     assert path == tmp_path / "tmp" / "tiberius" / "upstox_instruments.json"

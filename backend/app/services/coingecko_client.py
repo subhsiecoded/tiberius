@@ -1,18 +1,9 @@
-"""CoinGecko's public API needs no key at all - not even a free signup -
-and aggregates price across many exchanges, which is generally more
-representative for crypto than a single-venue quote. Used here as the
-more-accurate path for recognized crypto tickers; Yahoo remains the
-fallback for anything not in SYMBOL_TO_ID.
-"""
-
 import time
 
 import httpx
 
 SIMPLE_PRICE_URL = "https://api.coingecko.com/api/v3/simple/price"
 
-# Yahoo's convention (BTC-USD) -> CoinGecko's own id scheme. Extend this as
-# needed; a symbol not listed here just falls through to Yahoo instead.
 SYMBOL_TO_ID = {
     "BTC-USD": "bitcoin",
     "ETH-USD": "ethereum",

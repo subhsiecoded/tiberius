@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const POLL_MS = 1500;          // first poll; afterwards the server says how often prices change (refresh_ms)
+const POLL_MS = 1500;
 const clampPoll = (ms) => Math.min(30000, Math.max(800, Number(ms) || POLL_MS));
 
 function fmt(value, digits = 2) {
@@ -32,7 +32,6 @@ function istTime(ts) {
 function heat(change) {
     const p = Math.max(-3, Math.min(3, Number(change) || 0));
     const alpha = 0.08 + (0.55 * Math.abs(p)) / 3;
-    // Tinted from the theme's own up/down colours so it reads on paper and in the dark.
     return `color-mix(in srgb, var(${p >= 0 ? "--up" : "--down"}) ${(alpha * 62).toFixed(1)}%, transparent)`;
 }
 function short(symbol) {
@@ -94,7 +93,7 @@ function MoverTable({ title, rows, onSelect, selected, turnover }) {
 function Depth({ quote }) {
     const depth = Array.isArray(quote?.depth) ? quote.depth.slice(0, 5) : [];
     if (!depth.length) {
-        return <p className="board-empty">Market depth streams from the exchange when the server has the free Upstox Analytics Token (UPSTOX_ACCESS_TOKEN). Prices still update without it.</p>;
+        return <p className="board-empty">Market depth streams from the exchange when the server has the exchange data token. Prices still update without it.</p>;
     }
     const max = Math.max(1, ...depth.flatMap((d) => [d.bid_qty || 0, d.ask_qty || 0]));
     const buy = Number(quote.total_buy_qty) || 0;
@@ -116,11 +115,11 @@ function Depth({ quote }) {
 }
 
 function FeedHealth({ feed, refreshMs }) {
-    if (feed.mode === "rest" || feed.provider !== "upstox") {
+    if (feed.mode === "rest" || feed.provider !== "exchange") {
         return <dl className="feed-list">
           <div><dt>Source</dt><dd><span className={`status-dot ${feed.connected ? "live" : "reconnecting"}`}/> {feed.label}</dd></div>
           <div><dt>Refresh</dt><dd>every {refreshMs >= 1000 ? `${(refreshMs / 1000).toFixed(refreshMs % 1000 ? 1 : 0)} s` : `${refreshMs} ms`}{feed.session === "closed" ? " (market closed)" : ""}</dd></div>
-          {feed.latency_ms != null && <div><dt>Round trip</dt><dd>{feed.latency_ms} ms to the exchange data API</dd></div>}
+          {typeof feed.latency_ms === "number" && <div><dt>Round trip</dt><dd>{feed.latency_ms} ms to the exchange data API</dd></div>}
           {feed.instruments > 0 && <div><dt>Instruments</dt><dd>{feed.instruments} priced from the exchange</dd></div>}
           {feed.note && <p className="board-empty">{feed.note}</p>}
           {feed.error && <p className="negative">{feed.error}</p>}
@@ -160,7 +159,6 @@ export default function MarketBoard({ load, selected, selectedQuote, onSelect, o
             setFlash(changes);
             setError("");
         }
-        // Pushed over the WebSocket (always-on backend): apply it, and let polling idle as a fallback.
         const onPush = (event) => { if (alive && event.detail) { lastPush.current = Date.now(); apply(event.detail); } };
         window.addEventListener("tb-board", onPush);
         async function refresh() {
@@ -178,7 +176,6 @@ export default function MarketBoard({ load, selected, selectedQuote, onSelect, o
             }
             if (alive) timer = setTimeout(refresh, pollMs.current);
         }
-        // Coming back to the tab: refresh at once instead of waiting out the interval.
         const wake = () => { if (!document.hidden) { clearTimeout(timer); void refresh(); } };
         document.addEventListener("visibilitychange", wake);
         void refresh();
@@ -247,7 +244,7 @@ export default function MarketBoard({ load, selected, selectedQuote, onSelect, o
         <MoverTable title="Most traded" rows={board.movers?.active || []} onSelect={onSelect} selected={selected} turnover/>
         <section className="board-panel board-depth">
           <h3>Depth · {short(selected)} <button type="button" onClick={onOpenChart}>Open chart</button></h3>
-          {selectedQuote?.ltp != null && <p className="depth-quote"><strong>{fmt(selectedQuote.ltp)}</strong> <span className={tone(selectedQuote.change_pct)}>{pct(selectedQuote.change_pct)}</span>{selectedQuote.feed === "upstox" && <em className="live-pill">Live</em>}</p>}
+          {selectedQuote?.ltp != null && <p className="depth-quote"><strong>{fmt(selectedQuote.ltp)}</strong> <span className={tone(selectedQuote.change_pct)}>{pct(selectedQuote.change_pct)}</span>{selectedQuote.feed === "exchange" && <em className="live-pill">Live</em>}</p>}
           <Depth quote={selectedQuote}/>
         </section>
         <section className="board-panel board-feed"><h3>Data feed</h3><FeedHealth feed={feed} refreshMs={clampPoll(board.refresh_ms)}/></section>

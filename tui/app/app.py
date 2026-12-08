@@ -21,8 +21,8 @@ from .widgets.watchlist import WatchlistPanel
 
 CHART_REFRESH_SECONDS = 15
 SAFETY_RESEED_SECONDS = 60
-NARROW_WIDTH = 95       # below this, drop the side panel (movers/news/top-of-book)
-VERY_NARROW_WIDTH = 60  # below this, drop the watchlist too - chart-only
+NARROW_WIDTH = 95
+VERY_NARROW_WIDTH = 60
 
 HELP_TEXT = (
     "add SYM · rm SYM · select SYM · search QUERY · india [QUERY] · "
@@ -53,21 +53,14 @@ class TiberiusApp(App):
         self.quotes: dict[str, dict] = {}
         self.tick_stream = tick_stream or TickStream(self._all_subscribed_symbols())
         self._ws_task: asyncio.Task | None = None
-        self.chat_history: list[dict] = []  # advisor conversation, in memory only
+        self.chat_history: list[dict] = []
 
     def _all_subscribed_symbols(self) -> list[str]:
-        # Defensive: never let an accidentally persisted command label enter
-        # quote polling or the WebSocket subscription list.
         from .storage import _clean_symbols
         selected = _clean_symbols([self.selected])
         return list(dict.fromkeys([*_clean_symbols(self.watched), *selected]))
 
     def _main_widget(self, selector):
-        """Query the base terminal screen even while a modal screener is on top.
-
-        Textual screens have separate DOM trees; tick callbacks and watchlist
-        events must keep updating the underlying dashboard while overlays are open.
-        """
         if self.screen_stack:
             return self.screen_stack[0].query_one(selector)
         return self.query_one(selector)
@@ -89,15 +82,10 @@ class TiberiusApp(App):
         self.set_interval(SAFETY_RESEED_SECONDS, lambda: asyncio.create_task(self._seed_quotes()))
 
     def on_resize(self, event: events.Resize) -> None:
-        """Side panels are fixed-width; below a certain terminal width
-        there's no room left for a usable chart. Caught by actually
-        resizing the app under test and asserting the chart never
-        collapses to zero columns - it did, before this handler existed.
-        """
         try:
             body = self._main_widget("#body")
         except Exception:
-            return  # not mounted yet
+            return
         width = event.size.width
         body.set_class(width < NARROW_WIDTH, "narrow")
         body.set_class(width < VERY_NARROW_WIDTH, "very-narrow")
@@ -108,7 +96,6 @@ class TiberiusApp(App):
             self._ws_task.cancel()
         await self.api.close()
 
-    # ── Data loading ──────────────────────────────────────────────────
 
     async def _seed_quotes(self) -> None:
         symbols = self._all_subscribed_symbols()
@@ -121,11 +108,6 @@ class TiberiusApp(App):
             self._merge_quote(quote)
 
     async def _refresh_chart(self) -> bool:
-        """Returns whether the refresh actually succeeded - callers that
-        follow up with their own feedback message (like the `select`
-        command) need this so they don't overwrite a real fetch error
-        with a false "success" message.
-        """
         try:
             candles = await self.api.get_candles(self.selected, self.interval)
             indicators = await self.api.get_indicators(self.selected, self.interval)
@@ -137,7 +119,6 @@ class TiberiusApp(App):
         self._main_widget(SidePanel).refresh_if_topbook(self.selected, self.quotes.get(self.selected))
         return True
 
-    # ── Tick stream callbacks (called from the TickStream background task) ──
 
     async def _on_tick(self, tick: dict) -> None:
         self._merge_quote(tick)
@@ -173,7 +154,6 @@ class TiberiusApp(App):
         if symbol == self.selected:
             self._main_widget(SidePanel).refresh_if_topbook(symbol, merged)
 
-    # ── Selection ────────────────────────────────────────────────────
 
     async def select_symbol(self, symbol: str) -> bool:
         from .storage import _clean_symbols
@@ -188,13 +168,12 @@ class TiberiusApp(App):
                 quote = await self.api.get_quote(self.selected)
                 self._merge_quote(quote)
             except ApiError:
-                pass  # chart refresh below will still surface a clear error if the symbol is bad
+                pass
         return await self._refresh_chart()
 
     def on_watchlist_panel_symbol_selected(self, event: WatchlistPanel.SymbolSelected) -> None:
         asyncio.create_task(self.select_symbol(event.symbol))
 
-    # ── Watchlist + screener helpers ──────────────────────────────────
 
     async def _add_watchlist_symbols(self, symbols: list[str]) -> None:
         from .storage import _clean_symbols
@@ -320,7 +299,6 @@ class TiberiusApp(App):
         self._main_widget(SidePanel).show_ai(payload)
         bar.set_feedback(f"[ai] {payload.get('action', '')}")
 
-    # ── Commands ─────────────────────────────────────────────────────
 
     def action_focus_command(self) -> None:
         self._main_widget("#command-input", Input).focus()
@@ -350,9 +328,6 @@ class TiberiusApp(App):
                 bar.set_feedback("usage: select SYMBOL")
                 return
             ok = await self.select_symbol(args[0])
-            # Only report success here - on failure, _refresh_chart already
-            # set a more specific "[chart] ..." error, and this must not
-            # stomp over it with a false "→ SYMBOL" success message.
             if ok:
                 bar.set_feedback(f"→ {args[0]}")
 
@@ -473,7 +448,6 @@ class TiberiusApp(App):
         else:
             bar.set_feedback(f"unknown command '{verb}' - try: help")
 
-    # Events from the full-screen India screener and its detail drill-down.
     async def on_india_screener_screen_symbol_selected(self, event: IndiaScreenerScreen.SymbolSelected) -> None:
         await self.select_symbol(event.symbol)
 
@@ -481,8 +455,6 @@ class TiberiusApp(App):
         await self._add_watchlist_symbols([event.symbol])
 
     async def on_india_stock_detail_screen_symbol_selected(self, event: IndiaStockDetailScreen.SymbolSelected) -> None:
-        # The detail view is opened on top of the screener. Selecting "open chart"
-        # should close both overlays so the main chart is immediately visible.
         self.pop_screen()
         await self.select_symbol(event.symbol)
 

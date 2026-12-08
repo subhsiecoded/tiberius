@@ -1,11 +1,3 @@
-"""The rest of the research desk: everything beyond picking and analysing stocks.
-
-Each handler takes the parsed question, a trace list and the reasoning record,
-and returns (markdown body, follow-up suggestions) - the same contract as the
-handlers in engine.py. Data comes from research_data.py; every fetch is
-time-bounded and a failure degrades to an honest note, never an error.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,7 +17,6 @@ from app.services.advisor.universes import display_name
 logger = logging.getLogger("tiberius.advisor")
 
 
-# ── shared helpers (kept local so engine.py can import this module) ─────────
 async def bounded(coro, seconds: float, label: str, trace: list[dict]):
     progress.notify(label)
     started = time.monotonic()
@@ -33,7 +24,7 @@ async def bounded(coro, seconds: float, label: str, trace: list[dict]):
         result = await asyncio.wait_for(coro, timeout=seconds)
         trace.append({"tool": label, "ms": int((time.monotonic() - started) * 1000)})
         return result
-    except Exception as exc:  # noqa: BLE001 - one failed source never sinks the answer
+    except Exception as exc:
         trace.append({"tool": label, "error": type(exc).__name__})
         logger.info(json.dumps({"event": "desk_step_failed", "step": label, "error": type(exc).__name__}))
         return None
@@ -78,9 +69,6 @@ def headline_lines(items: list[dict], limit: int = 6) -> str:
     return "\n".join(out)
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Today's pulse: why is the market (or a sector) moving?
-# ──────────────────────────────────────────────────────────────────────────
 async def pulse(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, list[str]]:
     focus = None
     if q.sectors:
@@ -139,9 +127,6 @@ async def pulse(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, li
     return "\n\n".join(parts), follow
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Options: chain, PCR, max pain, expected move; strategy guidance
-# ──────────────────────────────────────────────────────────────────────────
 def underlying_from(q: nlu.Query) -> str:
     low = q.text.lower()
     if re.search(r"bank ?nifty|nifty bank", low):
@@ -163,7 +148,7 @@ async def options(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, 
     strategy = re.search(r"strateg|straddle|strangle|iron condor|spread|hedg|covered call|protective put|sideways|range[- ]?bound|"
                          r"buy (nifty |bank ?nifty )?(calls?|puts?|ce|pe)|sell (calls?|puts?)|should i (buy|sell) .*(call|put|ce|pe|option)", low)
     if not chain:
-        rs.add("Tried the option chain", f"The live {name} chain didn't load (it needs the server's Upstox token, and NSE's own "
+        rs.add("Tried the option chain", f"The live {name} chain didn't load (it needs the server's exchange data token, and NSE's own "
                "site often blocks cloud servers).")
         body = (f"I couldn't load the live **{name}** option chain right now, so I can't read today's positioning.\n\n"
                 + OPTIONS_PRIMER)
@@ -245,9 +230,6 @@ OPTIONS_PRIMER = ("**How to read an option chain when it loads:**\n"
                   "_Most retail option buyers lose money; prefer defined-risk spreads over naked positions._")
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Mutual funds
-# ──────────────────────────────────────────────────────────────────────────
 def fund_row(f: dict) -> list:
     return [f"**{f.get('name')}**", pct(f.get("cagr_1y_pct")), pct(f.get("cagr_3y_pct")), pct(f.get("cagr_5y_pct")),
             pct(f.get("volatility_3y_pct"), sign=False), pct(f.get("max_drawdown_3y_pct")), num(f.get("nav"))]
@@ -257,7 +239,6 @@ FUND_HEAD = ["Fund (direct, growth)", "1y", "3y a yr", "5y a yr", "Volatility", 
 
 
 def named_funds(text: str) -> list[str]:
-    """'compare parag parikh flexi cap and hdfc flexi cap' -> two fund names."""
     t = re.sub(r"(?i)\b(compare|vs\.?|versus|which is better|better|between|or|nav of|nav|returns? of|tell me about|"
                r"what is the|how is|how has|performed|performance|mutual funds?|fund\b|should i invest in|is)\b", "|", text)
     parts = [p.strip(" ,.?!") for p in re.split(r"\||,|\band\b", t)]
@@ -321,11 +302,7 @@ async def funds(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, li
                                 "Best ELSS funds for tax saving", "₹10k a month for 15 years - what will it become?"]
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Portfolio review
-# ──────────────────────────────────────────────────────────────────────────
 def parse_holdings(text: str) -> list[dict]:
-    """'50 TCS, 100 HDFC Bank @ 1500, ITC 200 shares, ₹50k in Infosys' -> [{symbol, qty?, cost?, value?}]"""
     body = re.sub(r"(?i)^.*?(portfolio|holdings?|i (hold|own|have))\s*(is|are|:)?", "", text, count=1) or text
     out = []
     for seg in re.split(r"[,;\n]|\band\b|\+", body):
@@ -355,7 +332,6 @@ def parse_holdings(text: str) -> list[dict]:
 
 
 def portfolio_metrics(holdings: list[dict], closes: dict[str, list[float]]) -> dict:
-    """Weights in, risk out: volatility, worst fall, average correlation of the actual mix."""
     syms = [h["symbol"] for h in holdings if len(closes.get(h["symbol"]) or []) > 60]
     if len(syms) < 1:
         return {}
@@ -383,7 +359,7 @@ def portfolio_metrics(holdings: list[dict], closes: dict[str, list[float]]) -> d
 
 
 async def portfolio(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, list[str]]:
-    from app.services.advisor import engine as E  # late import: engine imports this module
+    from app.services.advisor import engine as E
     from app.services.advisor.universes import SECTORS
 
     holdings = parse_holdings(q.text)
@@ -460,9 +436,6 @@ async def portfolio(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str
                                 "Best stocks based on the last 1 year"]
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Screens: 52-week highs/lows and breakouts across the NSE
-# ──────────────────────────────────────────────────────────────────────────
 async def screen(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, list[str]]:
     from app.services.india_screener import market_rows
 
@@ -496,9 +469,6 @@ async def screen(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, l
     return "\n\n".join(body), [f"Should I buy {picked[0].get('name') or picked[0]['symbol']}?", "Top gainers today", "What's moving the market today?"]
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Quick quotes: indices, global markets, commodities, currencies, crypto
-# ──────────────────────────────────────────────────────────────────────────
 GLOBAL_SETS = {
     "us": [("S&P 500", "^GSPC"), ("Nasdaq", "^IXIC"), ("Dow Jones", "^DJI"), ("US 10y yield", "^TNX"), ("Dollar index", "DX-Y.NYB")],
     "asia": [("Nikkei 225", "^N225"), ("Hang Seng", "^HSI"), ("Shanghai", "000001.SS"), ("Kospi", "^KS11")],
@@ -561,9 +531,6 @@ async def global_markets(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tupl
     return "\n\n".join(parts), ["What's moving the Indian market today?", "Should I buy gold or silver?", "Today's briefing"]
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Exchange calendar: is the market open?
-# ──────────────────────────────────────────────────────────────────────────
 async def calendar(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, list[str]]:
     holidays = await bounded(rd.market_holidays(), 10, "market_calendar", trace) or []
     now = datetime.now(rd.IST)
@@ -589,9 +556,6 @@ async def calendar(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str,
     return "\n\n".join(parts), ["What's moving the market today?", "What is T+1 settlement?"]
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# News and anything else: headlines and a web lookup
-# ──────────────────────────────────────────────────────────────────────────
 def string_title(text: str) -> str:
     text = re.sub(r"\s+", " ", text or "").strip()
     return " ".join(w if w.isupper() else w[:1].upper() + w[1:] for w in text.split(" "))
@@ -629,9 +593,6 @@ async def lookup(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, l
     return "\n\n".join(parts), ["Today's briefing", "What's moving the market today?"]
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Extra sections for a single-stock analysis
-# ──────────────────────────────────────────────────────────────────────────
 def technical_section(t: dict | None) -> str | None:
     if not t:
         return None
@@ -751,7 +712,6 @@ def aspects_for(text: str) -> list[str]:
 
 async def stock_extras(symbol: str, aspects: list[str], candles_tech: dict | None, trace: list[dict], rs: Reasoning,
                        question: str = "") -> list[str]:
-    """Sections to add to a single-stock analysis. Fundamentals always; others when asked."""
     want_profile = True
     jobs = {"profile": bounded(rd.company_profile(symbol), 8, "fundamentals", trace) if want_profile else None}
     if "dividend" in aspects:
@@ -782,7 +742,6 @@ async def stock_extras(symbol: str, aspects: list[str], candles_tech: dict | Non
         if name in sections and sections[name] and sections[name] not in out:
             out.append(sections[name])
     if "profile" in aspects and not sections["profile"] and question:
-        # The company data feed didn't answer a who/what question - look it up instead of ignoring it.
         looked = await bounded(rd.web_lookup(question), 10, "web_lookup", trace)
         if looked and (looked.get("results") or looked.get("encyclopedia")):
             wiki, res = looked.get("encyclopedia"), looked.get("results") or []
@@ -797,9 +756,6 @@ async def stock_extras(symbol: str, aspects: list[str], candles_tech: dict | Non
     return out
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Sector ranking: which sectors are leading?
-# ──────────────────────────────────────────────────────────────────────────
 SECTOR_INDICES = [("IT", "^CNXIT", "it"), ("Banks", "^NSEBANK", "bank"), ("Financial services", "^CNXFIN", "finance"),
                   ("Auto", "^CNXAUTO", "auto"), ("Pharma", "^CNXPHARMA", "pharma"), ("FMCG", "^CNXFMCG", "fmcg"),
                   ("Metals", "^CNXMETAL", "metal"), ("Energy", "^CNXENERGY", "energy"), ("Realty", "^CNXREALTY", None),

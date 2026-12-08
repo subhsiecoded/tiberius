@@ -1,11 +1,3 @@
-"""Daily pre-planned briefing: market dashboard, sector heatmap, model picks,
-long-run leaders and a plan around the user's saved profile.
-
-The market part is computed once and cached for 30 minutes, so opening the
-briefing is instant for everyone after the first request; the personal plan
-is added per request (it is pure arithmetic).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -105,7 +97,7 @@ async def market_snapshot() -> dict:
     cached = store.get(CACHE_KEY)
     if cached:
         return json.loads(cached)
-    async with _lock:  # one rebuild at a time; others wait and reuse it
+    async with _lock:
         cached = store.get(CACHE_KEY)
         if cached:
             return json.loads(cached)

@@ -1,12 +1,8 @@
-"""Exact investment arithmetic: SIP and lump-sum future value, the monthly
-SIP needed for a goal, and CAGR. Monthly compounding with SIP instalments at
-the start of each month (the convention most Indian SIP calculators use)."""
-
 from __future__ import annotations
 
 import re
 
-DEFAULT_RATES = (8.0, 10.0, 12.0)   # % a year - debt-heavy, balanced, equity-heavy
+DEFAULT_RATES = (8.0, 10.0, 12.0)
 INFLATION = 6.0
 
 
@@ -60,7 +56,6 @@ def wants_calculation(text: str) -> bool:
 
 
 def compute(text: str, amounts: list[float], monthly: float | None, years: float | None) -> str | None:
-    """Pick the right calculation for the question; None if it doesn't fit."""
     rate = _rate_from(text)
     low = text.lower()
     rates = (rate,) if rate else DEFAULT_RATES

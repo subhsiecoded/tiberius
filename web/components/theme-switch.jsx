@@ -1,8 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
 
-// The theme lives on <html data-theme> (set on the server from a cookie, so the
-// first paint is right). This switch reads it as an external store.
 function subscribe(callback) {
     window.addEventListener("tb-theme", callback);
     return () => window.removeEventListener("tb-theme", callback);

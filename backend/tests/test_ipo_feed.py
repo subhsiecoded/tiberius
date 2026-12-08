@@ -22,7 +22,7 @@ def test_upstox_rows_normalise():
     sme, regular = (ipo_feed.normalise_upstox(r) for r in UPSTOX_ROWS)
     assert sme == {"name": "Yaashvi Jewellers", "symbol": "YAASHVI", "status": "open", "segment": "sme",
                    "industry": "Diamond & Jewellery", "price_min": 83.0, "price_max": 83.0, "issue_size_cr": 44.0,
-                   "open_date": "2026-05-25", "close_date": "2026-05-27", "subscription_x": 0.0, "source": "upstox"}
+                   "open_date": "2026-05-25", "close_date": "2026-05-27", "subscription_x": 0.0, "source": "exchange"}
     assert regular["segment"] == "mainboard" and regular["price_min"] is None and regular["price_max"] is None
 
 

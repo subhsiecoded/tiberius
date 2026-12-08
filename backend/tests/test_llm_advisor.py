@@ -31,7 +31,6 @@ class FakeResponse:
 
 
 class FakeClient:
-    """Scripted stand-in for httpx.AsyncClient: records every request."""
 
     def __init__(self, responses):
         self.responses = list(responses)
@@ -59,8 +58,6 @@ def use(monkeypatch, **overrides):
     monkeypatch.setattr(la, "get_settings", lambda: settings(**overrides))
 
 
-# ── provider resolution & public status ────────────────────────────────────
-
 def test_resolution_and_status_never_name_the_provider(monkeypatch):
     assert la.resolve(settings())["provider"] == "anthropic"
     assert la.resolve(settings(anthropic_api_key=None)) is None
@@ -69,8 +66,6 @@ def test_resolution_and_status_never_name_the_provider(monkeypatch):
     status = json.dumps(la.describe_model()).lower()
     assert "claude" not in status and "anthropic" not in status
 
-
-# ── Anthropic protocol ─────────────────────────────────────────────────────
 
 def test_anthropic_loop_round_trips_blocks_and_hides_model_name(monkeypatch):
     async def fake_quotes(symbols):
@@ -115,8 +110,6 @@ def test_pause_turn_is_resumed_with_the_same_assistant_content():
     assert client.requests[1]["body"]["messages"][-1] == {"role": "assistant", "content": paused}
 
 
-# ── OpenAI-compatible protocol ─────────────────────────────────────────────
-
 def test_openai_compatible_loop_runs_tools_and_preserves_messages(monkeypatch):
     use(monkeypatch, anthropic_api_key=None, llm_provider="openai", llm_base_url="https://api.example.com/v1",
         llm_api_key="key-123", llm_model="some-model")
@@ -138,13 +131,11 @@ def test_openai_compatible_loop_runs_tools_and_preserves_messages(monkeypatch):
     assert first["body"]["messages"][0]["role"] == "system"
     assert {t["function"]["name"] for t in first["body"]["tools"]} >= {"tiberius_research", "search_news", "run_quant_model"}
     second = client.requests[1]["body"]["messages"]
-    assert second[-2] == tool_message  # round-tripped unchanged, signatures included
+    assert second[-2] == tool_message
     result = json.loads(second[-1]["content"])
     assert second[-1]["tool_call_id"] == "call_1"
     assert result["scenarios"][0]["future_value"] == pytest.approx(9_991_479, rel=1e-3)
 
-
-# ── errors are neutral ─────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("status, message, expect", [
     (400, "Your credit balance is too low to access the Anthropic API.", "out of credit"),
@@ -153,7 +144,6 @@ def test_openai_compatible_loop_runs_tools_and_preserves_messages(monkeypatch):
     (404, "model: claude-x not found", "not found"),
 ])
 def test_provider_errors_become_neutral_messages(status, message, expect):
-    # Retryable statuses are attempted three times before giving up.
     client = FakeClient([FakeResponse(status, {"error": {"message": message}}, {"retry-after": "0.01"}) for _ in range(3)])
     with pytest.raises(la.AdvisorError) as exc:
         run(la.ask("hi", client=client))
@@ -174,8 +164,6 @@ def test_not_configured_and_budget(monkeypatch):
         run(la.ask("two", client=FakeClient([])))
     assert exc.value.status_code == 429
 
-
-# ── tools ──────────────────────────────────────────────────────────────────
 
 def test_unknown_tool_and_bad_input_never_raise():
     text, err = run(la.run_tool("delete_everything", {}))

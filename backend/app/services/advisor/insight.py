@@ -1,12 +1,3 @@
-"""Data-driven commentary for Tiberius AI.
-
-Nothing here is canned: every sentence is chosen and filled from numbers
-measured for this answer - market breadth, valuations, each stock's own
-history, how the picks move together, what changed since the last scan. So
-two answers to the same question differ exactly when the market (or the
-user's situation) has changed, and stay consistent when it hasn't.
-"""
-
 from __future__ import annotations
 
 import json
@@ -33,12 +24,7 @@ def _median(values) -> float | None:
     return statistics.median(clean) if clean else None
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Market backdrop
-# ──────────────────────────────────────────────────────────────────────────
-
 def market_regime(rows: list[dict]) -> dict | None:
-    """Breadth, momentum and valuation of the liquid market, with what it means for entry."""
     liquid = []
     for r in rows:
         price = _num(r.get("ltp") or r.get("last"))
@@ -102,12 +88,7 @@ def regime_advice(regime: dict | None) -> str:
     }.get(regime["tone"], "")
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# Single stocks
-# ──────────────────────────────────────────────────────────────────────────
-
 def archetype(m: dict, lookback: float) -> tuple[str, str]:
-    """(label, one-line thesis) from the stock's own numbers."""
     ret, vol, dd, long_run = m.get("ret"), m.get("vol") or 0, m.get("dd") or 0, m.get("long")
     annual = ret / lookback if (ret is not None and lookback < 1) else ret
     off_high = m.get("off_high") or 0
@@ -130,7 +111,6 @@ def archetype(m: dict, lookback: float) -> tuple[str, str]:
 
 
 def valuation_note(pe: float | None, eps: float | None, median_pe: float | None, basis: str | None = None) -> str | None:
-    """basis names whose median it is (market, shortlist, sector, peer) so nothing downstream mislabels it."""
     of = f"the {basis} median" if basis else "the median"
     if eps is not None and eps < 0:
         return "loss-making on the last twelve months' earnings - the price rests on a turnaround"
@@ -155,7 +135,6 @@ def shares_line(amount: float, price: float | None) -> str:
 
 
 def standouts(picks: list[dict]) -> dict[str, str]:
-    """What sets each pick apart from the others in this answer - one distinct strength each where possible."""
     tests = [
         ("long", max, lambda v: "the fastest long-run compounder of the group"),
         ("vol", min, lambda v: "the steadiest of the group"),
@@ -175,17 +154,12 @@ def standouts(picks: list[dict]) -> dict[str, str]:
     return out
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# The picks as a portfolio
-# ──────────────────────────────────────────────────────────────────────────
-
 def _returns(closes: list[float], n: int) -> list[float]:
     tail = closes[-(n + 1):]
     return [math.log(b / a) for a, b in zip(tail, tail[1:]) if a > 0 and b > 0]
 
 
 def portfolio_stats(symbols: list[str], closes: dict[str, list[float]]) -> dict | None:
-    """Equal-weight volatility, diversification benefit and worst fall over the last year."""
     series = [closes.get(s) or [] for s in symbols]
     n = min((len(c) for c in series), default=0) - 1
     if len(symbols) < 2 or n < 60:
@@ -246,7 +220,6 @@ def confidence(ranked: list[dict], picks: list[dict], proven: bool, regime: dict
 
 def counter_case(picks: list[dict], regime: dict | None, lookback: float, port: dict | None, median_pe: float | None,
                  basis: str = "market") -> list[str]:
-    """The strongest data-backed reasons this list could disappoint."""
     out = []
     hot = [p["name"] for p in picks if (p.get("rsi") or 0) > 70 or (p.get("ret") or 0) / max(lookback, 1 / 12) > 80]
     if hot:
@@ -287,10 +260,6 @@ def lookback_guidance(lookback: float) -> str:
             "window for long-term holdings, though it reacts slowly to a company that's changing.")
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# What changed since the last time this was asked
-# ──────────────────────────────────────────────────────────────────────────
-
 def history_key(q) -> str:
     parts = [q.intent, q.scope or "market", ",".join(q.sectors), ",".join(q.symbols), str(q.lookback_years or 1.0),
              q.risk or "medium"]
@@ -311,7 +280,7 @@ def changes_since_last(key: str, picks: list[dict]) -> str | None:
         return None
     ago = time.time() - float(previous.get("at", 0))
     if ago < 600:
-        return None  # a quick repeat - nothing meaningful will have changed
+        return None
     when = f"{ago / 3600:.0f} hours ago" if ago < 2 * 86400 else f"{ago / 86400:.0f} days ago"
     before = {p["symbol"]: i for i, p in enumerate(previous["picks"], 1)}
     now = {p["symbol"]: i for i, p in enumerate(current, 1)}
