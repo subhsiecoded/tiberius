@@ -209,6 +209,20 @@ those files.
 
 ## Live exchange feed and the market board
 
+### How prices stay live
+
+| Where the backend runs | How prices arrive | Pace |
+|---|---|---|
+| Always-on server (Oracle Mumbai kit in `deploy/mumbai`) | Upstox WebSocket stream, tick by tick; the board and watchlist are **pushed** to the browser over the socket | every tick; board pushed twice a second |
+| Vercel / serverless (no WebSockets) | Upstox *Full Market Quotes* REST API on demand (exchange LTP, change vs exchange close, OHLC, volume, VWAP, circuits, 5-level depth), Yahoo for global markets and as fallback | every `LIVE_REFRESH_SECONDS` (default 1 s) while open, 30 s when closed |
+| No Upstox token | Yahoo Finance (NSE real-time, BSE ~15 min delayed) | same pace |
+
+- One upstream request serves every viewer: quotes are cached per symbol for the refresh interval and concurrent requests share one call (up to 500 instruments).
+- A rolling counter keeps Upstox below ~2,000 quote calls per 30 minutes; a 429 falls back to Yahoo for a minute.
+- An "open" session with no trades for 20 minutes is shown as closed (exchange holiday) and slows to 30 s.
+- The chart's last candle moves with the live price and opens a new bar when its period ends; intraday history refreshes every 15 s.
+- **Vercel free plan:** each browser refresh is two function calls (web proxy + backend), and Hobby includes 1M calls and 4 hours of active CPU a month. One screen polling every second for a full trading day uses ~50-90k calls. Use `LIVE_REFRESH_SECONDS=2` or `3` there, or run the backend on the always-on server, where updates are pushed and cost nothing per tick.
+
 **Market board.** The website now opens on a Bloomberg-style board. Switch
 with **Board / Terminal** in the header, the `board` and `terminal`
 commands, or the Board tab on phones. It shows:

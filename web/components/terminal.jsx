@@ -223,6 +223,45 @@ function calculateIndicators(candles) {
     };
 }
 
+// IST trading session from the clock (exchange holidays aside) - decides how often prices are polled.
+export function marketSession(now = new Date()) {
+    const ist = new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60000);
+    const day = ist.getDay();
+    const minutes = ist.getHours() * 60 + ist.getMinutes();
+    if (day === 0 || day === 6) return "closed";
+    if (minutes >= 540 && minutes < 555) return "pre-open";
+    if (minutes >= 555 && minutes < 940) return "open";
+    return "closed";
+}
+const INTERVAL_SECONDS = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1d": 86400, "1w": 604800 };
+function candleSeconds(ts) {
+    if (typeof ts === "number") return ts > 1e11 ? ts / 1000 : ts;
+    const parsed = Date.parse(ts);
+    return Number.isFinite(parsed) ? parsed / 1000 : NaN;
+}
+// Fold the live price into the chart: extend the current bar, or open a new one when its period has passed.
+export function withLiveBar(candles, quote, interval) {
+    const last = candles.at(-1);
+    const ltp = Number(quote?.ltp);
+    if (!last || !Number.isFinite(ltp) || ltp <= 0) return candles;
+    const step = INTERVAL_SECONDS[interval] || 86400;
+    const lastStart = candleSeconds(last.ts);
+    const quoteTs = candleSeconds(quote.ts) || Date.now() / 1000;
+    if (!Number.isFinite(lastStart) || quoteTs < lastStart) return candles;
+    if (quoteTs < lastStart + step || step >= 86400) {
+        if (step >= 86400 && quoteTs >= lastStart + step && marketSession() !== "closed") {
+            // A new trading day the history hasn't caught up with yet: start today's bar from the quote.
+            const open = Number(quote.open) || ltp;
+            return [...candles, { ts: new Date(quoteTs * 1000).toISOString(), open, high: Math.max(Number(quote.high) || ltp, ltp), low: Math.min(Number(quote.low) || ltp, ltp), close: ltp, volume: Number(quote.volume) || 0 }];
+        }
+        const high = Math.max(Number(last.high) || ltp, ltp);
+        const low = Math.min(Number(last.low) || ltp, ltp);
+        if (last.close === ltp && last.high === high && last.low === low) return candles;
+        return [...candles.slice(0, -1), { ...last, close: ltp, high, low }];
+    }
+    const start = lastStart + Math.floor((quoteTs - lastStart) / step) * step;
+    return [...candles, { ts: new Date(start * 1000).toISOString(), open: ltp, high: ltp, low: ltp, close: ltp, volume: 0 }];
+}
 function formatUtcTime(date) {
     // Indian markets run on IST, so that is the clock the header shows.
     return `${date.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false })} IST`;
@@ -241,6 +280,7 @@ export default function Terminal() {
     const [indicators, setIndicators] = useState({});
     const [interval, setIntervalValue] = useState("1d");
     const [status, setStatus] = useState("connecting");
+    const [pollOk, setPollOk] = useState(false);
     const [clock, setClock] = useState(null);
     const [command, setCommand] = useState("");
     const [feedback, setFeedback] = useState("type help for commands · / to focus command bar");
@@ -280,13 +320,14 @@ export default function Terminal() {
     const mounted = useRef(false);
     const manualDisconnect = useRef(false);
     const selectedQuote = quotes[selected];
-    const safeCandles = useMemo(
+    const historyCandles = useMemo(
         () => Array.isArray(candles)
             ? candles.filter((row) => row && typeof row === "object" && row.close !== null && row.close !== undefined && Number.isFinite(Number(row.close)))
                 .map((row) => ({ ...row, close: Number(row.close) }))
             : [],
         [candles]
     );
+    const safeCandles = useMemo(() => withLiveBar(historyCandles, selectedQuote, interval), [historyCandles, selectedQuote, interval]);
     const chart = useMemo(() => renderChart(safeCandles.map((row) => row.close), chartWidth, 15), [safeCandles, chartWidth]);
     const chartLast = safeCandles.at(-1)?.close ?? selectedQuote?.ltp;
     const visibleScreenerRows = useMemo(() => {
@@ -400,6 +441,7 @@ export default function Terminal() {
         try {
             const payload = await api(`market/quotes?symbols=${encodeURIComponent(symbols.join(","))}`);
             if (!Array.isArray(payload)) throw new Error("The market API returned an invalid quotes payload");
+            setPollOk(true);
             setQuotes((current) => {
                 const next = { ...current };
                 for (const quote of payload) {
@@ -410,7 +452,8 @@ export default function Terminal() {
             });
         }
         catch (error) {
-            setFeedback(`[seed] ${error instanceof Error ? error.message : "Could not load quotes"}`);
+            setPollOk(false);
+            setFeedback(`[quotes] ${error instanceof Error ? error.message : "Could not load quotes"}`);
         }
     }, [watchlist, selected]);
     const refreshChart = useCallback(async () => {
@@ -438,16 +481,32 @@ export default function Terminal() {
             if (requestId === chartRequestId.current) setBusy(false);
         }
     }, [selected, interval]);
+    // Prices: when the WebSocket stream is up it pushes ticks and this is only a slow safety net;
+    // otherwise (serverless hosting has no WebSockets) poll - every second while the market is open.
+    const streaming = status === "live";
     useEffect(() => {
-        void refreshQuotes();
-        const id = window.setInterval(() => void refreshQuotes(), 60000);
-        return () => window.clearInterval(id);
-    }, [refreshQuotes]);
+        let timer;
+        let alive = true;
+        const loop = async () => {
+            if (!alive) return;
+            if (!document.hidden) await refreshQuotes();
+            const session = marketSession();
+            // With the board open, it already streams indices and the Nifty 50 every second; the watchlist can relax.
+            const wait = streaming ? 60000 : session === "open" ? (boardOpen ? 3000 : 1000) : session === "pre-open" ? 2000 : 15000;
+            if (alive) timer = window.setTimeout(loop, wait);
+        };
+        void loop();
+        const wake = () => { if (!document.hidden) { window.clearTimeout(timer); void loop(); } };
+        document.addEventListener("visibilitychange", wake);
+        return () => { alive = false; window.clearTimeout(timer); document.removeEventListener("visibilitychange", wake); };
+    }, [refreshQuotes, streaming, boardOpen]);
     useEffect(() => {
         void refreshChart();
-        const id = window.setInterval(() => void refreshChart(), 60000);
+        // Intraday bars come from history every 15 s in market hours; the live price moves the last bar in between.
+        const intraday = !["1d", "1w"].includes(interval);
+        const id = window.setInterval(() => void refreshChart(), intraday && marketSession() === "open" ? 15000 : 60000);
         return () => window.clearInterval(id);
-    }, [refreshChart]);
+    }, [refreshChart, interval]);
     useEffect(() => {
         let cancelled = false;
         manualDisconnect.current = false;
@@ -570,7 +629,8 @@ export default function Terminal() {
                     lastHeartbeat = Date.now();
                     setStatus("live");
                     try {
-                        candidate.send(JSON.stringify({ subscribe: wantedSymbols.current }));
+                        // board: the server pushes the whole market board at the live pace - no polling while connected
+                        candidate.send(JSON.stringify({ subscribe: wantedSymbols.current, board: true }));
                     } catch {
                         candidate.close(4000, "subscription send failed");
                     }
@@ -581,6 +641,11 @@ export default function Terminal() {
                         const message = JSON.parse(String(event.data));
                         if (message.type === "heartbeat") {
                             lastHeartbeat = Date.now();
+                            return;
+                        }
+                        if (message.type === "board" && message.board && typeof message.board === "object") {
+                            lastHeartbeat = Date.now();
+                            window.dispatchEvent(new CustomEvent("tb-board", { detail: message.board }));
                             return;
                         }
                         if (typeof message.symbol === "string" && message.symbol.length <= 32) {
@@ -1162,7 +1227,13 @@ export default function Terminal() {
       <header className="terminal-header">
         <div className="brand-lockup"><span className="brand-glyph">TB</span><span className="brand-name">Tiberius</span><span className="brand-tag">Indian markets research</span></div>
         <div className="view-switch" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected={boardOpen} onClick={() => setBoardOpen(true)}>Board</button><button type="button" role="tab" aria-selected={!boardOpen} onClick={() => setBoardOpen(false)}>Terminal</button></div>
-        <div className="header-right"><span className={`status-dot ${status}`}/> <span className={`status-label ${status}`}>{status.charAt(0).toUpperCase() + status.slice(1)}</span><span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><button className="logout-button ask-button" onClick={() => openAdvisor("chat")}>Ask Tiberius AI</button><button className="logout-button" onClick={signOut}>Sign out</button></div>
+        <div className="header-right">{(() => {
+            const session = marketSession(clock || new Date());
+            const polled = status !== "live" && pollOk;
+            const cls = status === "live" || (polled && session !== "closed") ? "live" : polled ? "idle" : status;
+            const label = status === "live" ? "Streaming" : polled ? (session === "open" ? "Live" : session === "pre-open" ? "Pre-open" : "Market closed") : status.charAt(0).toUpperCase() + status.slice(1);
+            return <><span className={`status-dot ${cls}`} title={polled ? "Prices refresh every second while the market is open" : undefined}/> <span className={`status-label ${cls}`}>{label}</span></>;
+        })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><button className="logout-button ask-button" onClick={() => openAdvisor("chat")}>Ask Tiberius AI</button><button className="logout-button" onClick={signOut}>Sign out</button></div>
       </header>
 
       {boardOpen ? <MarketBoard load={fetchBoard} selected={selected} selectedQuote={quotes[selected]} onSelect={(symbol) => void selectSymbol(symbol)} onOpenChart={() => { setBoardOpen(false); setMobileView("chart"); }}/> : (

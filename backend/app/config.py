@@ -78,6 +78,10 @@ class Settings(BaseSettings):
     # between requests and start several copies, which also exceeds Upstox's
     # 2-connection limit, so the feed is off there unless forced.
     upstox_live_feed: bool | None = None
+    # How often prices refresh while the market is open when there is no streaming feed
+    # (Upstox REST quotes / Yahoo). Each refresh is a request to your host, so on a free
+    # serverless plan 2-3 seconds stretches the monthly allowance; 1 second is the most live.
+    live_refresh_seconds: float = 1.0
 
     # Server-to-server protection for hosted deployments.
     terminal_backend_token: str | None = None

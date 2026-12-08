@@ -16,7 +16,9 @@ def _quote(symbol, ltp, pct, feed=None):
 
 def _reset(monkeypatch, quotes):
     market_board._board_cache.update(at=0.0, payload=None)
-    market_board._last_fill["at"] = 0.0
+    from app.services import live_quotes
+    live_quotes._cache.clear()
+    live_quotes._wanted.clear()
     async def no_refresh(client=None):
         return None
     monkeypatch.setattr(market_board, "refresh_constituents", no_refresh)
@@ -29,6 +31,9 @@ def _reset(monkeypatch, quotes):
         calls["n"] += 1
         return {s: quotes[s] for s in symbols if s in quotes}
     monkeypatch.setattr(market_board.market_data, "get_quotes", get_quotes)
+    monkeypatch.setattr(live_quotes.market_data, "get_quotes", get_quotes)
+    monkeypatch.setattr(live_quotes, "publish_quote", lambda q, ttl_seconds=0: cache.__setitem__(q["symbol"], q))
+    monkeypatch.setattr(live_quotes, "get_cached_quote", lambda s: cache.get(s))
     return calls
 
 

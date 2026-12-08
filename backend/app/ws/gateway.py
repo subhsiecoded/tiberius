@@ -29,6 +29,33 @@ _connections_per_ip: dict[str, int] = {}
 _used_ticket_ids: dict[str, float] = {}
 
 
+BOARD_CHANNEL = "board"
+_board_task: asyncio.Task | None = None
+
+
+async def _board_loop() -> None:
+    """While anyone has the market board open over a socket, rebuild it at the live
+    refresh pace and push it - one build shared by every viewer, no polling."""
+    from app.services import market_board
+
+    while broker.subscribers(BOARD_CHANNEL):
+        wait = 1.0
+        try:
+            payload = await market_board.build_board()
+            broker.publish(BOARD_CHANNEL, json.dumps({"type": "board", "board": payload}, default=str))
+            wait = max(0.5, min(30.0, (payload.get("refresh_ms") or 1000) / 1000))
+        except Exception as exc:  # noqa: BLE001 - a failed build skips one push
+            logger.info("board push failed: %s", type(exc).__name__)
+            wait = 3.0
+        await asyncio.sleep(wait)
+
+
+def _ensure_board_loop() -> None:
+    global _board_task
+    if _board_task is None or _board_task.done():
+        _board_task = asyncio.get_running_loop().create_task(_board_loop())
+
+
 def _consume_ticket_id(jti: str, expires_at: float) -> bool:
     now = time.time()
     if len(_used_ticket_ids) > 10_000:
@@ -130,6 +157,7 @@ async def ticks_ws(websocket: WebSocket) -> None:
 
     queue: asyncio.Queue[str] = asyncio.Queue()
     subscribed: set[str] = set()
+    board = {"on": False}
 
     async def relay_ticks() -> None:
         while True:
@@ -152,6 +180,14 @@ async def ticks_ws(websocket: WebSocket) -> None:
                 continue
             if not isinstance(msg, dict):
                 continue
+            if "board" in msg:   # {"board": true} streams the whole market board; false stops it
+                if msg.get("board") is True and not board["on"]:
+                    broker.subscribe(BOARD_CHANNEL, queue)
+                    board["on"] = True
+                    _ensure_board_loop()
+                elif msg.get("board") is False and board["on"]:
+                    broker.unsubscribe(BOARD_CHANNEL, queue)
+                    board["on"] = False
             subscribe = msg.get("subscribe", [])
             unsubscribe = msg.get("unsubscribe", [])
             if not isinstance(subscribe, list):
@@ -202,5 +238,5 @@ async def ticks_ws(websocket: WebSocket) -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
         for sym in subscribed:
             registry.remove_ws_interest(sym)
-        broker.unsubscribe_all(queue, {f"ticks:{s}" for s in subscribed})
+        broker.unsubscribe_all(queue, {f"ticks:{s}" for s in subscribed} | ({BOARD_CHANNEL} if board["on"] else set()))
         _connections_per_ip[client_ip] = max(0, _connections_per_ip.get(client_ip, 1) - 1)

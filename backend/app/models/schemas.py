@@ -33,6 +33,8 @@ class Quote(BaseModel):
     total_buy_qty: int | None = None
     total_sell_qty: int | None = None
     depth: list[dict] | None = None
+    upper_circuit: float | None = None
+    lower_circuit: float | None = None
 
 
 class Candle(BaseModel):

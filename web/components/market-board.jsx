@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const POLL_MS = 1500;
+const POLL_MS = 1500;          // first poll; afterwards the server says how often prices change (refresh_ms)
+const clampPoll = (ms) => Math.min(30000, Math.max(800, Number(ms) || POLL_MS));
 
 function fmt(value, digits = 2) {
     const n = Number(value);
@@ -114,9 +115,16 @@ function Depth({ quote }) {
     </>;
 }
 
-function FeedHealth({ feed }) {
-    if (feed.provider !== "upstox") {
-        return <dl className="feed-list"><div><dt>Source</dt><dd>{feed.label}</dd></div><p className="board-empty">{feed.note}</p></dl>;
+function FeedHealth({ feed, refreshMs }) {
+    if (feed.mode === "rest" || feed.provider !== "upstox") {
+        return <dl className="feed-list">
+          <div><dt>Source</dt><dd><span className={`status-dot ${feed.connected ? "live" : "reconnecting"}`}/> {feed.label}</dd></div>
+          <div><dt>Refresh</dt><dd>every {refreshMs >= 1000 ? `${(refreshMs / 1000).toFixed(refreshMs % 1000 ? 1 : 0)} s` : `${refreshMs} ms`}{feed.session === "closed" ? " (market closed)" : ""}</dd></div>
+          {feed.latency_ms != null && <div><dt>Round trip</dt><dd>{feed.latency_ms} ms to the exchange data API</dd></div>}
+          {feed.instruments > 0 && <div><dt>Instruments</dt><dd>{feed.instruments} priced from the exchange</dd></div>}
+          {feed.note && <p className="board-empty">{feed.note}</p>}
+          {feed.error && <p className="negative">{feed.error}</p>}
+        </dl>;
     }
     const segments = Object.entries(feed.segments || {}).filter(([key]) => SEGMENT_NAMES[key]);
     return <dl className="feed-list">
@@ -134,36 +142,51 @@ export default function MarketBoard({ load, selected, selectedQuote, onSelect, o
     const [flash, setFlash] = useState({});
     const previous = useRef({});
 
+    const pollMs = useRef(POLL_MS);
+    const lastPush = useRef(0);
     useEffect(() => {
         let alive = true;
         let timer;
+        function apply(data) {
+            const changes = {};
+            const rows = [...(data.headline || []), ...(data.sectors || []), ...(data.heatmap || []).flatMap((g) => g.tiles || [])];
+            for (const row of rows) {
+                const before = previous.current[row.symbol];
+                if (before != null && row.ltp !== before) changes[row.symbol] = row.ltp > before ? "up" : "down";
+                previous.current[row.symbol] = row.ltp;
+            }
+            pollMs.current = clampPoll(data.refresh_ms);
+            setBoard(data);
+            setFlash(changes);
+            setError("");
+        }
+        // Pushed over the WebSocket (always-on backend): apply it, and let polling idle as a fallback.
+        const onPush = (event) => { if (alive && event.detail) { lastPush.current = Date.now(); apply(event.detail); } };
+        window.addEventListener("tb-board", onPush);
         async function refresh() {
-            if (typeof document !== "undefined" && document.hidden) {
-                timer = setTimeout(refresh, POLL_MS);
+            const pushed = Date.now() - lastPush.current < 5000;
+            if ((typeof document !== "undefined" && document.hidden) || pushed) {
+                timer = setTimeout(refresh, pushed ? 5000 : pollMs.current);
                 return;
             }
             try {
                 const data = await load();
                 if (!alive) return;
-                const changes = {};
-                const rows = [...(data.headline || []), ...(data.sectors || []), ...(data.heatmap || []).flatMap((g) => g.tiles || [])];
-                for (const row of rows) {
-                    const before = previous.current[row.symbol];
-                    if (before != null && row.ltp !== before) changes[row.symbol] = row.ltp > before ? "up" : "down";
-                    previous.current[row.symbol] = row.ltp;
-                }
-                setBoard(data);
-                setFlash(changes);
-                setError("");
+                apply(data);
             } catch (exc) {
                 if (alive) setError(exc instanceof Error ? exc.message : "Board unavailable");
             }
-            if (alive) timer = setTimeout(refresh, POLL_MS);
+            if (alive) timer = setTimeout(refresh, pollMs.current);
         }
+        // Coming back to the tab: refresh at once instead of waiting out the interval.
+        const wake = () => { if (!document.hidden) { clearTimeout(timer); void refresh(); } };
+        document.addEventListener("visibilitychange", wake);
         void refresh();
         return () => {
             alive = false;
             clearTimeout(timer);
+            document.removeEventListener("visibilitychange", wake);
+            window.removeEventListener("tb-board", onPush);
         };
     }, [load]);
 
@@ -179,7 +202,8 @@ export default function MarketBoard({ load, selected, selectedQuote, onSelect, o
     return <section className="board" aria-label="Market board">
       <div className="board-status">
         <span className={`board-session ${status.open ? "open" : ""}`}>{status.label || "Market"}</span>
-        <span>{feed.label}{feed.provider === "upstox" && feed.latency_ms?.p50 != null ? ` · ${feed.latency_ms.p50} ms` : ""}</span>
+        <span>{feed.label}{feed.mode === "stream" && feed.latency_ms?.p50 != null ? ` · ${feed.latency_ms.p50} ms` : ""}
+          {feed.mode === "rest" && status.open ? ` · updates every ${(clampPoll(board.refresh_ms) / 1000).toFixed(clampPoll(board.refresh_ms) % 1000 ? 1 : 0)} s` : ""}</span>
         {board.as_of && <span>Last tick {istTime(board.as_of)} IST</span>}
         {error && <span className="negative">Reconnecting…</span>}
       </div>
@@ -226,7 +250,7 @@ export default function MarketBoard({ load, selected, selectedQuote, onSelect, o
           {selectedQuote?.ltp != null && <p className="depth-quote"><strong>{fmt(selectedQuote.ltp)}</strong> <span className={tone(selectedQuote.change_pct)}>{pct(selectedQuote.change_pct)}</span>{selectedQuote.feed === "upstox" && <em className="live-pill">Live</em>}</p>}
           <Depth quote={selectedQuote}/>
         </section>
-        <section className="board-panel board-feed"><h3>Data feed</h3><FeedHealth feed={feed}/></section>
+        <section className="board-panel board-feed"><h3>Data feed</h3><FeedHealth feed={feed} refreshMs={clampPoll(board.refresh_ms)}/></section>
       </div>
     </section>;
 }

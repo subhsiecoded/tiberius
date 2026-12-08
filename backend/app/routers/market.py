@@ -6,9 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.config import Settings, get_settings
 from app.models.schemas import Candle, Quote
 from app.rate_limit import limiter
-from app.services import finnhub_client, indicators, ipo_feed, market_data, yahoo_client
+from app.services import finnhub_client, indicators, ipo_feed, live_quotes, market_data, yahoo_client
+from app.services.upstox import feed as upstox_feed
 from app.services.india_screener import ScreenerUnavailable, screen_india
-from app.services.cache import get_cached_quote, get_staleness, publish_quote
+from app.services.cache import get_staleness
 from app.services.memory_store import store
 from app.services.candle_history import get_candle_snapshot
 from app.services.watch_registry import registry
@@ -28,28 +29,29 @@ async def get_quote(
     if symbol is None:
         raise HTTPException(status_code=422, detail="Invalid ticker symbol (command labels are not market symbols)")
     registry.touch_rest_interest(symbol)  # keeps the poller refreshing this one
-
-    cached = get_cached_quote(symbol)
-    if cached:
-        return Quote(**cached)
-
-    # First time anyone's asked for this symbol - fetch it immediately
-    # instead of making the caller wait for the next poll cycle.
-    try:
-        quotes = await market_data.get_quotes([symbol])
-    except (httpx.HTTPError, httpx.TimeoutException) as exc:
-        raise HTTPException(
-            status_code=503, detail="Market data provider unreachable - try again shortly"
-        ) from exc
+    quotes = await _live([symbol])
     quote = quotes.get(symbol)
     if quote is None:
         raise HTTPException(status_code=404, detail=f"No quote found for '{symbol}'")
-    publish_quote(quote, ttl_seconds=settings.quote_cache_ttl_seconds)
     return Quote(**quote)
 
 
+async def _live(symbols: list[str]) -> dict[str, dict]:
+    """Streaming ticks when an always-on feed has them; otherwise exchange REST quotes (Upstox)
+    or Yahoo, refreshed on demand about once a second while the market is open."""
+    out = {s: upstox_feed.latest[s] for s in symbols if upstox_feed.covers(s) and s in upstox_feed.latest}
+    rest = [s for s in symbols if s not in out]
+    if rest:
+        try:
+            out.update(await live_quotes.get(rest))
+        except (httpx.HTTPError, httpx.TimeoutException) as exc:
+            if not out:
+                raise HTTPException(status_code=503, detail="Market data provider unreachable - try again shortly") from exc
+    return out
+
+
 @router.get("/quotes", response_model=list[Quote])
-@limiter.limit("60/minute")
+@limiter.limit("240/minute")
 async def get_quotes_batch(
     request: Request,
     symbols: str = Query(..., description="Comma-separated symbols, e.g. AAPL,MSFT,TCS.NS"),
@@ -62,26 +64,7 @@ async def get_quotes_batch(
     for s in wanted:
         registry.touch_rest_interest(s)
 
-    out: dict[str, dict] = {}
-    missing = []
-    for s in wanted:
-        cached = get_cached_quote(s)
-        if cached:
-            out[s] = cached
-        else:
-            missing.append(s)
-
-    if missing:
-        try:
-            fetched = await market_data.get_quotes(missing)
-        except (httpx.HTTPError, httpx.TimeoutException) as exc:
-            raise HTTPException(
-                status_code=503, detail="Market data provider unreachable - try again shortly"
-            ) from exc
-        for symbol, quote in fetched.items():
-            publish_quote(quote, ttl_seconds=settings.quote_cache_ttl_seconds)
-            out[symbol] = quote
-
+    out = await _live(wanted)
     return [Quote(**out[s]) for s in wanted if s in out]
 
 
@@ -246,7 +229,7 @@ async def get_news(request: Request, symbol: str) -> dict:
 
 
 @router.get("/board")
-@limiter.limit("90/minute")
+@limiter.limit("240/minute")
 async def get_board(request: Request) -> dict:
     """One-screen market board: NSE/BSE indices, sectors, Nifty 50 heatmap, breadth,
     movers and the live feed's health. Cheap to poll - built from in-memory ticks."""

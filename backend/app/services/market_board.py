@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from app.services import market_data
+from app.services import live_quotes
 from app.services.cache import get_cached_quote, publish_quote
 from app.services.memory_store import store
 from app.services.nse_universe import _HEADERS as NSE_HEADERS
@@ -60,8 +61,6 @@ FALLBACK_NIFTY50 = [
 
 _constituents: dict = {"rows": None, "at": 0.0, "source": "fallback"}
 _board_cache: dict = {"at": 0.0, "payload": None}
-_last_fill = {"at": 0.0}
-_fill_lock = asyncio.Lock()
 
 
 def _symbol_ok(base: str) -> bool:
@@ -84,6 +83,7 @@ async def refresh_constituents(client: httpx.AsyncClient | None = None) -> None:
             if symbol and _symbol_ok(symbol):
                 rows.append({"symbol": f"{symbol}.NS", "name": row.get("Company Name") or symbol,
                              "industry": row.get("Industry") or "Other"})
+                live_quotes.remember_isin(f"{symbol}.NS", row.get("ISIN Code"))
         if len(rows) >= 40:
             _constituents.update(rows=rows, at=time.time(), source="NSE")
     except (httpx.HTTPError, ValueError, KeyError) as exc:
@@ -105,25 +105,12 @@ def board_symbols() -> set[str]:
     return {s for _, s in HEADLINE + SECTORS} | {r["symbol"] for r in constituents()}
 
 
-def _quote(symbol: str) -> dict | None:
+def _quote(symbol: str, live: dict | None = None) -> dict | None:
     if upstox_feed.covers(symbol) and symbol in upstox_feed.latest:
-        return upstox_feed.latest[symbol]
+        return upstox_feed.latest[symbol]            # streaming exchange ticks (always-on server)
+    if live and symbol in live:
+        return live[symbol]                          # exchange REST quotes / Yahoo, refreshed on demand
     return get_cached_quote(symbol)
-
-
-async def _fill_missing(symbols: list[str]) -> None:
-    """One batched fetch for anything not yet cached (first load, or no live feed)."""
-    async with _fill_lock:
-        if time.time() - _last_fill["at"] < 5:
-            return
-        _last_fill["at"] = time.time()
-        try:
-            quotes = await asyncio.wait_for(market_data.get_quotes(symbols), timeout=10)
-        except Exception as exc:  # noqa: BLE001 - the board still renders what it has
-            logger.info("board fill failed: %s", type(exc).__name__)
-            return
-        for quote in quotes.values():
-            publish_quote(quote, ttl_seconds=15)
 
 
 def market_status(now: datetime | None = None) -> dict:
@@ -144,6 +131,13 @@ def market_status(now: datetime | None = None) -> dict:
     else:
         label, is_open = "Closed", False
     return {"label": label, "open": is_open, "source": "clock (exchange holidays not included)"}
+
+
+def _status_with_trades() -> dict:
+    status = market_status()
+    if status.get("open") and status.get("source") != "exchange" and live_quotes.quiet_session():
+        return {"label": "Closed (no trades today - exchange holiday?)", "open": False, "source": "exchange quotes"}
+    return status
 
 
 def _row(label: str, symbol: str, q: dict | None) -> dict | None:
@@ -170,12 +164,15 @@ def _whole_market_breadth() -> dict | None:
 
 
 def feed_health() -> dict:
-    if upstox_feed.state.connected or upstox_feed.state.error or upstox_feed.state.subscribed:
+    if upstox_feed.state.connected:
         health = upstox_feed.state.snapshot()
-        health["label"] = "Upstox live exchange feed" if health["connected"] else "Upstox feed reconnecting - Yahoo meanwhile"
+        health["label"] = "Upstox live exchange feed"
+        health["mode"] = "stream"
         return health
-    return {"provider": "yahoo", "connected": True, "label": "Yahoo Finance",
-            "note": "NSE prices real-time, BSE prices about 15 minutes delayed. Add an Upstox token for exchange ticks with market depth."}
+    health = live_quotes.health()
+    if upstox_feed.state.error or upstox_feed.state.subscribed:
+        health["stream_error"] = upstox_feed.state.error
+    return health
 
 
 async def build_board() -> dict:
@@ -185,18 +182,22 @@ async def build_board() -> dict:
     members = constituents()
     symbols = [s for _, s in HEADLINE + SECTORS + GLOBAL] + [m["symbol"] for m in members]
     for symbol in symbols:
-        registry.touch_rest_interest(symbol)          # keeps the poller refreshing these without a live feed
-    missing = [s for s in symbols if _quote(s) is None]
-    if missing:
-        await _fill_missing(missing)
+        registry.touch_rest_interest(symbol)          # keeps an always-on poller refreshing these too
+    need = [s for s in symbols if not (upstox_feed.covers(s) and s in upstox_feed.latest)]
+    live: dict = {}
+    if need:
+        try:
+            live = await asyncio.wait_for(live_quotes.get(need), timeout=10)
+        except Exception as exc:  # noqa: BLE001 - render what the cache has
+            logger.info("live quotes failed: %s", type(exc).__name__)
 
-    headline = [r for label, s in HEADLINE if (r := _row(label, s, _quote(s)))]
-    sectors = sorted((r for label, s in SECTORS if (r := _row(label, s, _quote(s)))),
+    headline = [r for label, s in HEADLINE if (r := _row(label, s, _quote(s, live)))]
+    sectors = sorted((r for label, s in SECTORS if (r := _row(label, s, _quote(s, live)))),
                      key=lambda r: r.get("change_pct") or 0, reverse=True)
-    global_rows = [r for label, s in GLOBAL if (r := _row(label, s, _quote(s)))]
+    global_rows = [r for label, s in GLOBAL if (r := _row(label, s, _quote(s, live)))]
     tiles = []
     for member in members:
-        q = _quote(member["symbol"])
+        q = _quote(member["symbol"], live)
         if not q or not q.get("ltp"):
             continue
         volume = q.get("volume") or 0
@@ -219,7 +220,8 @@ async def build_board() -> dict:
                     "market": _whole_market_breadth()},
         "movers": {"gainers": by_change[:5], "losers": list(reversed(by_change[-5:])) if len(by_change) > 5 else [],
                    "active": sorted(tiles, key=lambda t: t["turnover"], reverse=True)[:5]},
-        "feed": feed_health(), "market_status": market_status(),
+        "feed": feed_health(), "market_status": _status_with_trades(),
+        "refresh_ms": int(1000 * (0.5 if upstox_feed.state.connected else live_quotes.refresh_seconds())),
         "constituents_source": _constituents["source"], "as_of": max(stamps) if stamps else None,
         "served_at": time.time(),
     }

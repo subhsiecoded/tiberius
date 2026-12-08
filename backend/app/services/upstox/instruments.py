@@ -173,9 +173,11 @@ class Resolver:
 _resolver: Resolver | None = None
 
 
-async def _download(client: httpx.AsyncClient) -> dict:
+async def _download(client: httpx.AsyncClient, exchanges: tuple[str, ...] = ("NSE", "BSE")) -> dict:
     records: list[dict] = []
     for exchange, url in MASTER_URLS.items():
+        if exchange not in exchanges:
+            continue
         tmp = cache_file().with_name(f"upstox_{exchange}.json.gz.part")
         async with client.stream("GET", url, timeout=120.0) as response:
             response.raise_for_status()
@@ -195,6 +197,49 @@ async def _download(client: httpx.AsyncClient) -> dict:
         merged["bse_isin"].update(part["bse_isin"])
         merged["indices"].extend(part["indices"])
     return merged
+
+
+_nse_only: Resolver | None = None
+
+
+def _cache_path(exchanges: tuple[str, ...]) -> Path:
+    path = cache_file()
+    return path if set(exchanges) >= set(MASTER_URLS) else path.with_name(f"upstox_instruments_{'_'.join(exchanges).lower()}.json")
+
+
+def current() -> Resolver | None:
+    """Whatever resolver is already in memory (never downloads)."""
+    return _resolver or _nse_only
+
+
+async def load_nse(client: httpx.AsyncClient | None = None) -> Resolver:
+    """NSE equities and indices only - a much smaller download, enough for live NSE quotes on serverless hosts."""
+    global _nse_only
+    if _resolver and time.time() - _resolver.data.get("built_at", 0) < CACHE_HOURS * 3600:
+        return _resolver
+    if _nse_only and time.time() - _nse_only.data.get("built_at", 0) < CACHE_HOURS * 3600:
+        return _nse_only
+    path = _cache_path(("NSE",))
+    try:
+        data = json.loads(path.read_text())
+        if time.time() - data.get("built_at", 0) < CACHE_HOURS * 3600:
+            _nse_only = Resolver(data)
+            return _nse_only
+    except (OSError, ValueError):
+        pass
+    owns = client is None
+    client = client or httpx.AsyncClient()
+    try:
+        data = await _download(client, ("NSE",))
+    finally:
+        if owns:
+            await client.aclose()
+    try:
+        path.write_text(json.dumps(data, separators=(",", ":")))
+    except OSError as exc:
+        logger.warning("could not cache NSE instruments (%s)", exc)
+    _nse_only = Resolver(data)
+    return _nse_only
 
 
 async def load(client: httpx.AsyncClient | None = None, *, force: bool = False) -> Resolver:

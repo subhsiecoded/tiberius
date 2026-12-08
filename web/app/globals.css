@@ -849,3 +849,5 @@ a:hover { text-decoration-color: currentColor; }
 .chat-title-actions button:hover { color: var(--paper); }
 .chat-title-actions button.active { background: none; border-color: transparent; border-bottom-color: var(--paper); color: var(--paper); }
 .chat-input textarea { background: var(--ink-1); }
+.status-dot.idle { background: var(--paper-3); }
+.status-label.idle { color: var(--paper-3); }

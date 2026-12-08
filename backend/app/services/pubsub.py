@@ -28,6 +28,9 @@ class PubSub:
         for channel in channels:
             self.unsubscribe(channel, queue)
 
+    def subscribers(self, channel: str) -> int:
+        return len(self._channels.get(channel, ()))
+
     def publish(self, channel: str, message: str) -> None:
         for queue in self._channels.get(channel, ()):
             queue.put_nowait(message)
