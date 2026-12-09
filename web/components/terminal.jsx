@@ -1,10 +1,14 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MarketChart from "./market-chart";
 import AdvisorChat from "./advisor-chat";
 import { askStream } from "../lib/advisor-stream";
 import MarketBoard from "./market-board";
 import ThemeSwitch from "./theme-switch";
+import AdvisorDesk from "./advisor-desk";
+import PanelBoundary from "./panel-boundary";
+import { displaySymbol, exchangeOf } from "../lib/symbols";
 const DEFAULT_SYMBOLS = ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "^NSEI", "^NSEBANK", "BTC-USD", "AAPL"];
 const INTERVALS = ["1m", "5m", "15m", "1h", "1d", "1w"];
 const CATEGORIES = ["gainers", "losers", "active", "turnover", "unusual-volume", "all"];
@@ -258,6 +262,7 @@ function formatMarketDate(value) {
     return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
 }
 export default function Terminal() {
+    const router = useRouter();
     const [watchlist, setWatchlist] = useState(DEFAULT_SYMBOLS);
     const [selected, setSelected] = useState("RELIANCE.NS");
     const [quotes, setQuotes] = useState({});
@@ -271,7 +276,7 @@ export default function Terminal() {
     const [feedback, setFeedback] = useState("type help for commands · / to focus command bar");
     const [busy, setBusy] = useState(false);
     const [sideMode, setSideMode] = useState("topbook");
-    const [sideTitle, setSideTitle] = useState("Top of book");
+    const [sideTitle, setSideTitle] = useState("Quote");
     const [sideData, setSideData] = useState(null);
     const [activeSideTab, setActiveSideTab] = useState("topbook");
     const [lastSearchQuery, setLastSearchQuery] = useState("");
@@ -293,6 +298,11 @@ export default function Terminal() {
     const [chatView, setChatView] = useState("chat");
     const [mobileView, setMobileView] = useState("chart");
     const [boardOpen, setBoardOpen] = useState(true);
+    const [deskOpen, setDeskOpen] = useState(false);
+    const showView = (view) => {
+        setDeskOpen(view === "advisor");
+        setBoardOpen(view === "board");
+    };
     const [advisorProfile, setAdvisorProfile] = useState(() => readStored(PROFILE_KEY, {}));
     const commandInput = useRef(null);
     const chartViewport = useRef(null);
@@ -328,7 +338,7 @@ export default function Terminal() {
                 if (Array.isArray(parsed)) {
                     const cleaned = cleanSymbols(parsed.filter((item) => typeof item === "string"));
                     if (cleaned.length)
-                        setWatchlist(cleaned);
+                        window.setTimeout(() => setWatchlist(cleaned), 0);
                 }
             }
             catch {
@@ -356,9 +366,10 @@ export default function Terminal() {
         previousSymbols.current = [...wantedSymbols.current];
     }, [watchlist, selected]);
     useEffect(() => {
-        setClock(new Date());
-        const id = window.setInterval(() => setClock(new Date()), 1000);
-        return () => window.clearInterval(id);
+        const tick = () => setClock(new Date());
+        const first = window.setTimeout(tick, 0);
+        const id = window.setInterval(tick, 1000);
+        return () => { window.clearTimeout(first); window.clearInterval(id); };
     }, []);
     useEffect(() => {
         const addNotice = (detail) => {
@@ -451,7 +462,7 @@ export default function Terminal() {
             const rows = history.filter((row) => row && typeof row === "object");
             setCandles(rows);
             setIndicators(calculateIndicators(rows));
-            setFeedback(`chart refreshed · ${selected} · ${interval}`);
+            setFeedback(`chart updated · ${displaySymbol(selected)} · ${interval}`);
         }
         catch (error) {
             if (requestId !== chartRequestId.current) return;
@@ -470,19 +481,19 @@ export default function Terminal() {
             if (!alive) return;
             if (!document.hidden) await refreshQuotes();
             const session = marketSession();
-            const wait = streaming ? 60000 : session === "open" ? (boardOpen ? 3000 : 1000) : session === "pre-open" ? 2000 : 15000;
+            const wait = streaming ? 60000 : session === "open" ? (boardOpen || deskOpen ? 3000 : 1000) : session === "pre-open" ? 2000 : 15000;
             if (alive) timer = window.setTimeout(loop, wait);
         };
         void loop();
         const wake = () => { if (!document.hidden) { window.clearTimeout(timer); void loop(); } };
         document.addEventListener("visibilitychange", wake);
         return () => { alive = false; window.clearTimeout(timer); document.removeEventListener("visibilitychange", wake); };
-    }, [refreshQuotes, streaming, boardOpen]);
+    }, [refreshQuotes, streaming, boardOpen, deskOpen]);
     useEffect(() => {
-        void refreshChart();
+        const first = window.setTimeout(() => void refreshChart(), 0);
         const intraday = !["1d", "1w"].includes(interval);
         const id = window.setInterval(() => void refreshChart(), intraday && marketSession() === "open" ? 15000 : 60000);
-        return () => window.clearInterval(id);
+        return () => { window.clearTimeout(first); window.clearInterval(id); };
     }, [refreshChart, interval]);
     useEffect(() => {
         let cancelled = false;
@@ -542,7 +553,7 @@ export default function Terminal() {
                 if (cancelled) return;
 
                 if (response.status === 401) {
-                    window.location.assign("/login");
+                    router.replace("/login");
                     return;
                 }
                 if (!response.ok) {
@@ -698,7 +709,7 @@ export default function Terminal() {
             socket?.close(1000, "component unmounted");
             if (wsRef.current === socket) wsRef.current = null;
         };
-    }, []);
+    }, [router]);
     useEffect(() => {
         const onKey = (event) => {
             if (event.key === "/" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
@@ -725,7 +736,7 @@ export default function Terminal() {
         setSelected(symbol);
         setSideMode("topbook");
         setActiveSideTab("topbook");
-        setSideTitle("Top of book");
+        setSideTitle("Quote");
         setFeedback(`→ ${symbol}`);
         if (!watchlist.includes(symbol)) {
             try {
@@ -968,18 +979,23 @@ export default function Terminal() {
         const commandRequestId = ++sideRequestId.current;
         setSideLoading(false);
         setSideError("");
+        if (["advisor", "ideas", "trades", "desk"].includes(verb)) {
+            showView("advisor");
+            setFeedback("advisor - intraday, swing, positional and long-term ideas sized for you");
+            return;
+        }
         if (["board", "dashboard"].includes(verb)) {
-            setBoardOpen(true);
+            showView("board");
             setFeedback("market board - click any stock for its live depth");
             return;
         }
         if (verb === "terminal") {
-            setBoardOpen(false);
+            showView("terminal");
             setFeedback("terminal view");
             return;
         }
         if (!["ask", "chat", "research", "deep", "briefing", "profile", "help", "?", "instant", "quit", "exit"].includes(verb))
-            setBoardOpen(false);
+            showView("terminal");
         if (["add", "watch"].includes(verb)) {
             if (!args.length)
                 return setFeedback("usage: add SYMBOL");
@@ -1056,9 +1072,9 @@ export default function Terminal() {
                 if (commandRequestId !== sideRequestId.current) return;
                 setSideMode("news");
                 setActiveSideTab("news");
-                setSideTitle(`News for ${selected}`);
+                setSideTitle(`News for ${displaySymbol(selected)}`);
                 setSideData(payload);
-                setFeedback(`news for ${selected}`);
+                setFeedback(`news for ${displaySymbol(selected)}`);
             }
             catch (error) {
                 setFeedback(`[news] ${error instanceof Error ? error.message : "News unavailable"}`);
@@ -1118,7 +1134,7 @@ export default function Terminal() {
         if (tab === "topbook") {
             setSideLoading(false);
             setSideMode("topbook");
-            setSideTitle("Top of book");
+            setSideTitle("Quote");
             return;
         }
         if (tab === "ai") {
@@ -1163,7 +1179,7 @@ export default function Terminal() {
                 const payload = await api(`market/news/${encodeURIComponent(selected)}`);
                 if (requestId !== sideRequestId.current) return;
                 setSideMode("news");
-                setSideTitle(`News for ${selected}`);
+                setSideTitle(`News for ${displaySymbol(selected)}`);
                 setSideData(payload);
             }
         } catch (error) {
@@ -1183,7 +1199,7 @@ export default function Terminal() {
     }
     async function signOut() {
         await fetch("/api/logout", { method: "POST" });
-        window.location.assign("/login");
+        router.replace("/login");
     }
     function handleCommandKey(event) {
         if (event.key === "ArrowUp" && commandInput.current) {
@@ -1194,17 +1210,20 @@ export default function Terminal() {
     return (<main className="terminal-shell">
       <header className="terminal-header">
         <div className="brand-lockup"><span className="brand-glyph">TB</span><span className="brand-name">Tiberius</span><span className="brand-tag">Indian markets research</span></div>
-        <div className="view-switch" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected={boardOpen} onClick={() => setBoardOpen(true)}>Board</button><button type="button" role="tab" aria-selected={!boardOpen} onClick={() => setBoardOpen(false)}>Terminal</button></div>
+        <div className="view-switch" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected={boardOpen && !deskOpen} onClick={() => showView("board")}>Board</button><button type="button" role="tab" aria-selected={deskOpen} onClick={() => showView("advisor")}>Advisor</button><button type="button" role="tab" aria-selected={!boardOpen && !deskOpen} onClick={() => showView("terminal")}>Terminal</button></div>
         <div className="header-right">{(() => {
             const session = marketSession(clock || new Date());
             const polled = status !== "live" && pollOk;
-            const cls = status === "live" || (polled && session !== "closed") ? "live" : polled ? "idle" : status;
-            const label = status === "live" ? "Streaming" : polled ? (session === "open" ? "Live" : session === "pre-open" ? "Pre-open" : "Market closed") : status.charAt(0).toUpperCase() + status.slice(1);
-            return <><span className={`status-dot ${cls}`} title={polled ? "Prices refresh every second while the market is open" : undefined}/> <span className={`status-label ${cls}`}>{label}</span></>;
+            const connected = status === "live" || polled;
+            const cls = !connected ? status : session === "closed" ? "idle" : "live";
+            const label = !connected ? status.charAt(0).toUpperCase() + status.slice(1) : session === "open" ? "Live" : session === "pre-open" ? "Pre-open" : "Market closed";
+            return <><span className={`status-dot ${cls}`} title={connected ? (session === "closed" ? "Showing the last traded prices" : "Prices update in real time while the market is open") : undefined}/> <span className={`status-label ${cls}`}>{label}</span></>;
         })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><button className="logout-button ask-button" onClick={() => openAdvisor("chat")}>Ask Tiberius AI</button><button className="logout-button" onClick={signOut}>Sign out</button></div>
       </header>
 
-      {boardOpen ? <MarketBoard load={fetchBoard} selected={selected} selectedQuote={quotes[selected]} onSelect={(symbol) => void selectSymbol(symbol)} onOpenChart={() => { setBoardOpen(false); setMobileView("chart"); }}/> : (
+      {deskOpen ? <PanelBoundary name="advisor"><AdvisorDesk load={api} profile={advisorProfile} onProfile={saveProfile}
+        onOpenChart={(symbol) => { showView("terminal"); setMobileView("chart"); void selectSymbol(symbol); }}
+        onWatch={(symbol) => addWatchlist([symbol])} onAsk={(prompt) => void askAdvisor(prompt)}/></PanelBoundary> : boardOpen ? <PanelBoundary name="market board"><MarketBoard load={fetchBoard} selected={selected} selectedQuote={quotes[selected]} onSelect={(symbol) => void selectSymbol(symbol)} onOpenChart={() => { showView("terminal"); setMobileView("chart"); }}/></PanelBoundary> : (
       <section className="terminal-body" data-view={mobileView}>
         <aside className="watchlist-panel">
           <div className="panel-heading"><span>Watchlist</span><span className="panel-count">{watchlist.length.toString().padStart(2, "0")}</span></div>
@@ -1213,7 +1232,7 @@ export default function Terminal() {
             const quote = quotes[symbol];
             const positive = (quote?.change_pct || 0) >= 0;
             return (<button key={symbol} className={`watch-row ${selected === symbol ? "active" : ""}`} onClick={() => { setMobileView("chart"); void selectSymbol(symbol); }}>
-                  <span className="watch-symbol">{symbol}</span>
+                  <span className="watch-symbol">{displaySymbol(symbol)}</span>
                   <span className="watch-numbers"><span>{quote ? number(quote.ltp, 2) : "—"}</span><span className={quote ? (positive ? "positive" : "negative") : "dim"}>{quote ? `${positive ? "+" : ""}${number(quote.change_pct, 2)}%` : "…"}</span></span>
                 </button>);
         })}
@@ -1224,8 +1243,8 @@ export default function Terminal() {
 
         <section className="chart-panel">
           <div className="chart-topline">
-            <div><span className="ticker-selected">{selected}</span><span className="chart-interval">[{interval}]</span></div>
-            <div className="chart-range">{chartLast !== undefined ? `Last ${number(chartLast)}` : "Last —"}<span>High {number(chart.hi)}</span><span>Low {number(chart.lo)}</span></div>
+            <div><span className="ticker-selected">{displaySymbol(selected)}</span><span className="chart-interval">[{interval}]</span></div>
+            <div className="chart-range">{chartLast !== undefined ? `Last ${number(chartLast)}` : "Last —"}<span>{interval === "1d" ? "Period high" : "High"} {number(chart.hi)}</span><span>{interval === "1d" ? "Period low" : "Low"} {number(chart.lo)}</span></div>
           </div>
           <div className="chart-toolbar">
             <span className="section-kicker">Price history</span>
@@ -1235,6 +1254,7 @@ export default function Terminal() {
             </div>
           </div>
           <div className="chart-viewport" ref={chartViewport}>
+            <PanelBoundary name="chart">
             <MarketChart
               candles={safeCandles}
               symbol={selected}
@@ -1242,6 +1262,7 @@ export default function Terminal() {
               loading={busy}
               livePrice={selectedQuote?.ltp}
             />
+            </PanelBoundary>
           </div>
           <div className="chart-axis"><span>{formatMarketDate(safeCandles[0]?.ts)}</span><span>{safeCandles.length ? `${safeCandles.length} bars, ${interval} interval` : "Waiting for data"}</span><span>{formatMarketDate(safeCandles.at(-1)?.ts)}</span></div>
           <div className="indicator-row">
@@ -1251,14 +1272,14 @@ export default function Terminal() {
         </section>
 
         <aside className="side-panel" aria-label="Market results">
-          <div className="panel-heading"><span>{sideTitle}</span><button className="panel-reset" title="Reset panel" aria-label="Show top of book" onClick={() => void activateSideTab("topbook")}>↺</button></div>
+          <div className="panel-heading"><span>{sideTitle}</span><button className="panel-reset" title="Reset panel" aria-label="Show quote" onClick={() => void activateSideTab("topbook")}>↺</button></div>
           <nav className="side-tabs" role="tablist" aria-label="Market result tabs">
-            {[["topbook", "Book"], ["ipo", "IPOs"], ["gainers", "Gainers"], ["losers", "Losers"], ["active", "Active"], ["news", "News"], ["ai", "AI picks"], ["search", "Search"], ["nse", "All NSE"]].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={activeSideTab === key} className={activeSideTab === key ? "active" : ""} onClick={() => void activateSideTab(key)}>{label}</button>)}
+            {[["topbook", "Quote"], ["ipo", "IPOs"], ["gainers", "Gainers"], ["losers", "Losers"], ["active", "Active"], ["news", "News"], ["ai", "AI picks"], ["search", "Search"], ["nse", "All NSE"]].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={activeSideTab === key} className={activeSideTab === key ? "active" : ""} onClick={() => void activateSideTab(key)}>{label}</button>)}
           </nav>
           <div className="side-panel-content" role="tabpanel">
             {sideLoading && <div className="side-empty side-loading"><span className="loading-pulse"/> Loading…</div>}
             {!sideLoading && sideError && <div className="side-empty side-error-state"><strong>Results unavailable</strong><span>{sideError}</span><button type="button" onClick={() => void activateSideTab(activeSideTab)}>Try again</button></div>}
-            {!sideLoading && !sideError && sideMode === "topbook" && <TopBook quote={selectedQuote} symbol={selected}/>}
+            {!sideLoading && !sideError && sideMode === "topbook" && <TopBook quote={selectedQuote} symbol={selected} session={marketSession(clock || new Date())}/>}
             {!sideLoading && !sideError && sideMode === "search" && <InstrumentList items={sideData || []} onSelect={clickResult}/>}
             {!sideLoading && !sideError && sideMode === "india" && <IndiaList payload={sideData} onSelect={clickResult}/>}
             {!sideLoading && !sideError && sideMode === "movers" && <MoversList items={sideData || []} onSelect={clickResult}/>}
@@ -1275,7 +1296,7 @@ export default function Terminal() {
           {cleanSymbols([...watchlist, selected]).map((symbol) => {
             const quote = quotes[symbol];
             const positive = (quote?.change_pct || 0) >= 0;
-            return <button key={symbol} onClick={() => void selectSymbol(symbol)}><b>{symbol}</b><span>{quote ? number(quote.ltp) : "—"}</span><em className={quote ? (positive ? "positive" : "negative") : "dim"}>{quote ? `${positive ? "+" : ""}${number(quote.change_pct)}%` : "…"}</em></button>;
+            return <button key={symbol} onClick={() => void selectSymbol(symbol)}><b>{displaySymbol(symbol)}</b><span>{quote ? number(quote.ltp) : "—"}</span><em className={quote ? (positive ? "positive" : "negative") : "dim"}>{quote ? `${positive ? "+" : ""}${number(quote.change_pct)}%` : "…"}</em></button>;
         })}
         </div>
       </div>
@@ -1285,7 +1306,7 @@ export default function Terminal() {
         <div className="command-feedback"><span className="feedback-prefix">Output</span><span>{feedback}</span><button type="button" onClick={() => setShowHelp((value) => !value)}>Help</button></div>
       </form>
 
-      <MobileNav view={boardOpen ? "board" : mobileView} onView={(view) => { if (view === "board") setBoardOpen(true); else { setBoardOpen(false); setMobileView(view); } }} onAsk={() => openAdvisor("chat")}/>
+      <MobileNav view={deskOpen ? "advisor" : boardOpen ? "board" : mobileView} onView={(view) => { if (view === "board" || view === "advisor") showView(view); else { showView("terminal"); setMobileView(view); } }} onAsk={() => openAdvisor("chat")}/>
 
       {showHelp && <HelpOverlay onClose={() => setShowHelp(false)}/>}
       {chatOpen && <AdvisorChat key={chatView} initialView={chatView} turns={chatTurns} busy={chatBusy} onAsk={(prompt) => void askAdvisor(prompt)} onBriefing={() => void loadBriefing()} onClear={() => { stopAdvisor(); setChatTurns([]); }} onStop={stopAdvisor} onRegenerate={regenerateAnswer} onClose={() => setChatOpen(false)} profile={advisorProfile} onProfile={saveProfile}/>}
@@ -1299,10 +1320,11 @@ const NAV_ICONS = {
     markets: <path d="M4 6h16M4 12h16M4 18h10" />,
     chart: <path d="M4 19V5M4 19h16M7 15l4-5 3 3 5-7" />,
     research: <><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></>,
+    advisor: <path d="M4 17l5-5 4 4 7-8M15 8h5v5" />,
     ask: <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
 };
 function MobileNav({ view, onView, onAsk }) {
-    const items = [["board", "Board"], ["markets", "Watchlist"], ["chart", "Chart"], ["research", "Research"]];
+    const items = [["board", "Board"], ["advisor", "Advisor"], ["markets", "Watchlist"], ["chart", "Chart"], ["research", "Research"]];
     const icon = (key) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{NAV_ICONS[key]}</svg>;
     return <nav className="mobile-nav" aria-label="Sections">
       {items.map(([key, label]) => <button key={key} type="button" aria-current={view === key ? "page" : undefined} onClick={() => onView(key)}>{icon(key)}{label}</button>)}
@@ -1357,17 +1379,42 @@ function NotificationCenter({ notices, onDismiss }) {
     </div>;
 }
 
-function TopBook({ quote, symbol }) {
+function TopBook({ quote, symbol, session }) {
     if (!quote)
         return <div className="side-empty">Waiting for a quote…</div>;
-    if (quote.bid == null || quote.ask == null)
-        return <div className="side-empty">Top of book data not available for this symbol via the current feed.</div>;
-    return <div className="topbook-grid"><div><span>BID</span><strong className="positive">{number(quote.bid)}</strong>{quote.bid_size != null && <small>SIZE {quote.bid_size}</small>}</div><div><span>ASK</span><strong className="negative">{number(quote.ask)}</strong>{quote.ask_size != null && <small>SIZE {quote.ask_size}</small>}</div><p>{symbol} · {quote.exchange || "Market"} · {quote.source || "POLL"}</p></div>;
+    const has = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
+    const levels = (Array.isArray(quote.depth) ? quote.depth : []).filter((d) => has(d.bid) || has(d.ask));
+    const bookLive = has(quote.bid) || has(quote.ask) || levels.length > 0;
+    const up = Number(quote.change_pct || 0) >= 0;
+    const stats = [
+        ["Open", has(quote.open) ? number(quote.open) : null],
+        ["Day high", has(quote.high) ? number(quote.high) : null],
+        ["Day low", has(quote.low) ? number(quote.low) : null],
+        ["Prev close", has(quote.prev_close) ? number(quote.prev_close) : null],
+        ["Volume", has(quote.volume) ? compact(quote.volume) : null],
+        ["Avg price", has(quote.avg_price) ? number(quote.avg_price) : null],
+        ["Upper circuit", has(quote.upper_circuit) ? number(quote.upper_circuit) : null],
+        ["Lower circuit", has(quote.lower_circuit) ? number(quote.lower_circuit) : null],
+    ].filter(([, v]) => v !== null);
+    const buys = Number(quote.total_buy_qty || 0);
+    const sells = Number(quote.total_sell_qty || 0);
+    const where = exchangeOf(symbol) || quote.exchange || "";
+    return <div className="quote-panel">
+      <div className="quote-head"><b>{displaySymbol(symbol)}</b>{where && <small>{where}</small>}</div>
+      <div className="quote-price"><strong>{number(quote.ltp)}</strong><span className={up ? "positive" : "negative"}>{up ? "+" : ""}{number(quote.change)} ({up ? "+" : ""}{number(quote.change_pct)}%)</span></div>
+      {stats.length > 0 && <dl className="quote-stats">{stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      {bookLive ? <>
+        {levels.length > 0 ? <table className="quote-depth"><thead><tr><th>Bid qty</th><th>Bid</th><th>Ask</th><th>Ask qty</th></tr></thead><tbody>
+          {levels.map((d, i) => <tr key={i}><td>{has(d.bid_qty) ? d.bid_qty.toLocaleString("en-IN") : "—"}</td><td className="positive">{has(d.bid) ? number(d.bid) : "—"}</td><td className="negative">{has(d.ask) ? number(d.ask) : "—"}</td><td>{has(d.ask_qty) ? d.ask_qty.toLocaleString("en-IN") : "—"}</td></tr>)}
+        </tbody></table> : <div className="topbook-grid"><div><span>Best bid</span><strong className="positive">{has(quote.bid) ? number(quote.bid) : "—"}</strong></div><div><span>Best ask</span><strong className="negative">{has(quote.ask) ? number(quote.ask) : "—"}</strong></div></div>}
+        {(buys > 0 || sells > 0) && <div className="quote-pressure"><span style={{ flexGrow: buys || 1 }} className="buy"/><span style={{ flexGrow: sells || 1 }} className="sell"/><small>Buyers {compact(buys)} · Sellers {compact(sells)}</small></div>}
+      </> : <p className="quote-note">{session === "open" ? "No bids or offers are showing for this instrument right now." : "The order book is empty while the market is closed. Bids and offers return at 09:00 IST pre-open."}</p>}
+    </div>;
 }
 function InstrumentList({ items, onSelect }) {
     if (!items.length)
         return <div className="side-empty">No results. Try a company name or ticker, such as Reliance.</div>;
-    return <div className="side-list">{items.slice(0, 20).map((item) => <button key={`${item.symbol}-${item.exchange || ""}`} onClick={() => onSelect(item.symbol)}><b>{item.symbol}</b><span>{item.name || item.exchange || ""}</span><small>{item.exchange || item.type || "Instrument"}</small></button>)}</div>;
+    return <div className="side-list">{items.slice(0, 20).map((item) => <button key={`${item.symbol}-${item.exchange || ""}`} onClick={() => onSelect(item.symbol)}><b>{displaySymbol(item.symbol)}</b><span>{item.name || item.exchange || ""}</span><small>{item.exchange || item.type || "Instrument"}</small></button>)}</div>;
 }
 function IndiaList({ payload, onSelect }) {
     const items = payload?.results || [];
@@ -1381,7 +1428,7 @@ function MoversList({ items, onSelect }) {
     return <div className="side-list movers-list">{items.slice(0, 18).map((item, index) => {
             const symbol = String(item.symbol || item.ticker || "");
             const change = Number(item.change_pct || 0);
-            return <button key={`${symbol}-${index}`} onClick={() => onSelect(symbol)}><b>{symbol}</b><span>{number(item.price ?? item.ltp)}</span><small className={change >= 0 ? "positive" : "negative"}>{change >= 0 ? "+" : ""}{number(change)}%</small></button>;
+            return <button key={`${symbol}-${index}`} onClick={() => onSelect(symbol)}><b>{displaySymbol(symbol)}</b><span>{number(item.price ?? item.ltp)}</span><small className={change >= 0 ? "positive" : "negative"}>{change >= 0 ? "+" : ""}{number(change)}%</small></button>;
         })}</div>;
 }
 function NewsList({ payload }) {
@@ -1490,5 +1537,5 @@ function ScreenerOverlay({ payload, category, rows, filter, live, busy, onFilter
 function DetailOverlay({ row, onClose, onSelect, onWatch }) {
     const up = Number(row.change_pct || 0) >= 0;
     return <div className="overlay-backdrop detail-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget)
-        onClose(); }}><section className="detail-window"><div className="overlay-title"><b>{row.symbol} quote</b><button onClick={onClose}>Close</button></div><h2>{row.name || row.symbol}</h2><div className="detail-price">₹{number(row.ltp)} <span className={up ? "positive" : "negative"}>{up ? "+" : ""}{number(row.change_pct)}%</span></div><div className="detail-stats"><div><small>Volume</small><b>{compact(row.volume)}</b></div><div><small>Turnover (indicative)</small><b>₹{compact(row.turnover)}</b></div><div><small>Relative volume</small><b>{number(row.relative_volume)}×</b></div><div><small>NSE series</small><b>{row.series || "EQ"}</b></div></div><p className="detail-disclaimer">Market data is a market snapshot. Turnover and relative volume are indicative screening metrics, not exchange-certified figures or trading signals.</p><div className="detail-actions"><button onClick={onWatch}>Add to watchlist</button><button className="primary" onClick={onSelect}>Open chart</button></div></section></div>;
+        onClose(); }}><section className="detail-window"><div className="overlay-title"><b>{displaySymbol(row.nse_symbol || row.symbol)}</b><button onClick={onClose}>Close</button></div><h2>{row.name || row.symbol}</h2><div className="detail-price">₹{number(row.ltp)} <span className={up ? "positive" : "negative"}>{up ? "+" : ""}{number(row.change_pct)}%</span></div><div className="detail-stats"><div><small>Volume</small><b>{compact(row.volume)}</b></div><div><small>Turnover (indicative)</small><b>₹{compact(row.turnover)}</b></div><div><small>Relative volume</small><b>{number(row.relative_volume)}×</b></div><div><small>NSE series</small><b>{row.series || "EQ"}</b></div></div><p className="detail-disclaimer">Market data is a market snapshot. Turnover and relative volume are indicative screening metrics, not exchange-certified figures or trading signals.</p><div className="detail-actions"><button onClick={onWatch}>Add to watchlist</button><button className="primary" onClick={onSelect}>Open chart</button></div></section></div>;
 }

@@ -507,6 +507,16 @@ DESK_TOOLS: list[dict] = [
                      "definitions of new products. Returns titles, URLs and snippets - cite the URLs you rely on."),
      "input_schema": _obj({"query": {"type": "string", "minLength": 3, "maxLength": 200}}, ["query"])},
 ]
+DESK_TOOLS.append(
+    {"name": "trade_ideas",
+     "description": ("Scan the NSE for actionable ideas on one horizon: 'intraday' (live quotes + 5-minute charts: "
+                     "opening-range breakouts, VWAP setups, with entry, stop, 1R/2R targets; after hours a next-session "
+                     "watch list), 'swing' (3-15 days: breakouts, pullbacks in uptrends), 'positional' (1-6 months: "
+                     "relative-strength leaders) or 'longterm' (quality compounders). Sizes each idea for the user's "
+                     "capital and risk per trade."),
+     "input_schema": _obj({"horizon": {"type": "string", "enum": ["intraday", "swing", "positional", "longterm"]},
+                           "capital": {"type": "number", "minimum": 1000}, "risk_pct": {"type": "number", "minimum": 0.1, "maximum": 5},
+                           "appetite": {"type": "string", "enum": ["low", "medium", "high"]}}, ["horizon"])})
 EXTRA_TOOLS.extend(DESK_TOOLS)
 
 
@@ -583,7 +593,18 @@ async def _tool_web_lookup(args: dict) -> dict:
     return await research_data.web_lookup(str(args["query"]))
 
 
+async def _tool_trade_ideas(args: dict) -> dict:
+    from app.services.advisor import horizons
+    profile = horizons.Profile.from_params(args.get("capital"), args.get("risk_pct"), args.get("appetite"))
+    result = await horizons.advise(str(args.get("horizon") or "swing"), profile)
+    return {k: result[k] for k in ("horizon", "holding", "session_label", "mode", "summary", "regime", "method", "plan", "exposure", "market")
+            if k in result} | {"ideas": [{k: i.get(k) for k in ("name", "symbol", "side", "setup", "entry_note", "entry", "stop", "targets",
+                                                                 "rr", "qty", "capital", "risk_amount", "confidence", "reasons", "risks",
+                                                                 "time_exit", "fundamentals")} for i in result.get("ideas", [])[:8]]}
+
+
 TOOL_HANDLERS = {
+    "trade_ideas": _tool_trade_ideas,
     "get_option_chain": _tool_option_chain,
     "mutual_funds": _tool_mutual_funds,
     "company_fundamentals": _tool_fundamentals,
@@ -815,7 +836,7 @@ CORE_TOOLS = {"tiberius_research", "market_knowledge", "investment_calculator", 
               "get_quotes", "search_instruments"}
 STOCK_TOOLS = {"run_quant_model", "get_price_history_stats", "screen_nse", "company_fundamentals", "technical_levels", "get_company_news"}
 INTENT_TOOLS = {
-    "pick": STOCK_TOOLS, "plan": STOCK_TOOLS | {"mutual_funds"}, "compare": STOCK_TOOLS, "analyze": STOCK_TOOLS,
+    "pick": STOCK_TOOLS | {"trade_ideas"}, "plan": STOCK_TOOLS | {"mutual_funds", "trade_ideas"}, "compare": STOCK_TOOLS, "analyze": STOCK_TOOLS,
     "options": {"get_option_chain", "technical_levels", "market_pulse"},
     "fund": {"mutual_funds"},
     "portfolio": {"analyze_portfolio", "company_fundamentals", "get_price_history_stats", "technical_levels"},
@@ -823,6 +844,7 @@ INTENT_TOOLS = {
     "movers": {"market_pulse", "screen_nse"}, "sectors": {"market_pulse", "get_price_history_stats", "screen_nse"},
     "screen": {"screen_nse", "technical_levels"}, "global": {"market_pulse", "get_price_history_stats"},
     "calendar": {"market_calendar"}, "ipo": {"get_ipos", "company_fundamentals"}, "calc": {"mutual_funds"},
+    "horizon": {"trade_ideas", "technical_levels", "market_pulse", "company_fundamentals"},
 }
 
 
@@ -947,6 +969,7 @@ TOOL_STEP_LABELS = {
     "company_fundamentals": "Checked the fundamentals", "technical_levels": "Read the chart levels",
     "market_pulse": "Read today's tape and headlines", "analyze_portfolio": "Reviewed the portfolio",
     "market_calendar": "Checked the exchange calendar", "web_lookup": "Searched the web",
+    "trade_ideas": "Scanned the market for trade setups",
 }
 
 

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.config import get_settings
 from app.rate_limit import limiter
 from app.services import ai_runtime, branding, llm_advisor
-from app.services.advisor import briefing, engine, progress
+from app.services.advisor import briefing, engine, horizons, progress
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 logger = logging.getLogger("tiberius.ai")
@@ -185,3 +185,21 @@ async def ai_ask_stream(request: Request, body: AskRequest) -> StreamingResponse
 async def ai_briefing(request: Request, body: BriefingRequest) -> dict:
     profile = body.profile.model_dump(exclude_none=True) if body.profile else None
     return {"answer": branding.scrub(await briefing.build_briefing(profile)), "engine": "instant", "model": engine.ENGINE_NAME}
+
+
+@router.get("/advisor")
+@limiter.limit("30/minute")
+async def advisor_ideas(
+    request: Request,
+    horizon: Literal["intraday", "swing", "positional", "longterm"] = "intraday",
+    capital: float | None = Query(None, ge=1000, le=1e10),
+    risk_pct: float | None = Query(None, ge=0.1, le=5),
+    appetite: Literal["low", "medium", "high"] = "medium",
+    max_positions: int = Query(5, ge=1, le=20),
+):
+    profile = horizons.Profile.from_params(capital, risk_pct, appetite, max_positions)
+    try:
+        result = await horizons.advise(horizon, profile)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return branding.scrub_deep(result)

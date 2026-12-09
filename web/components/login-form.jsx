@@ -1,10 +1,12 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import ThemeSwitch from "./theme-switch";
 export default function LoginForm() {
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
+    const router = useRouter();
     async function submit(event) {
         event.preventDefault();
         setBusy(true);
@@ -18,7 +20,8 @@ export default function LoginForm() {
             const data = await response.json();
             if (!response.ok)
                 throw new Error(data.detail || "Unable to sign in");
-            window.location.assign("/");
+            router.replace("/");
+            router.refresh();
         }
         catch (err) {
             setError(err instanceof Error ? err.message : "Unable to sign in");

@@ -938,7 +938,7 @@ async def _ipo(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, lis
 
 
 DESK = {"pulse": desk.pulse, "options": desk.options, "fund": desk.funds, "portfolio": desk.portfolio, "screen": desk.screen,
-        "global": desk.global_markets, "calendar": desk.calendar, "news": desk.news, "sectors": desk.sectors}
+        "global": desk.global_markets, "calendar": desk.calendar, "news": desk.news, "sectors": desk.sectors, "horizon": desk.horizon}
 
 
 def _learn(q: nlu.Query) -> tuple[str, list[str]]:
@@ -1052,6 +1052,8 @@ async def answer(prompt: str, profile: dict | None = None, history: list[dict] |
         text = body
     elif q.intent == "calc":
         text = f"{body}\n\n---\n_Illustration only - returns are not guaranteed._"
+    elif q.intent == "horizon":
+        text = body
     elif q.intent in ("fund", "options", "pulse", "global", "sectors", "screen", "portfolio"):
         text = f"{body}\n\n---\n_Data as of {as_of}, analysed by Tiberius._ {DISCLAIMER}"
     else:

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hasValidSession, isSameOriginRequest } from "@/lib/auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 const MAX_QUERY_LENGTH = 2048;
 const ALLOWED_PARAM = /^[a-z_]{1,32}$/;
 function isAllowed(parts) {
@@ -18,7 +19,7 @@ function isAllowed(parts) {
         return true;
     if (/^market\/(quote|candles|indicators|news)\/[A-Za-z0-9.^=_-]{1,32}(\/staleness)?$/.test(path))
         return true;
-    if (path === "ai/suggest" || path === "ai/status")
+    if (path === "ai/suggest" || path === "ai/status" || path === "ai/advisor")
         return true;
     return false;
 }

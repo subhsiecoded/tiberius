@@ -20,7 +20,7 @@ _NOT_TICKERS = {"IT", "I", "SIP", "ETF", "ETFS", "PE", "RSI", "SMA", "EMA", "NSE
 from app.services.symbols import normalize_symbol
 
 INTENTS = ("briefing", "ipo", "movers", "compare", "analyze", "calc", "plan", "pick", "learn", "help",
-           "pulse", "options", "fund", "portfolio", "screen", "global", "calendar", "news", "lookup", "sectors")
+           "pulse", "options", "fund", "portfolio", "screen", "global", "calendar", "news", "lookup", "sectors", "horizon")
 
 
 @dataclass
@@ -254,6 +254,12 @@ _NEWS = re.compile(r"\bnews\b|what('s| is) happening (with|to|at|in)|what('s| is
                    r"\bupdates? (on|about)|\bheadlines?\b")
 _PORTFOLIO = re.compile(r"(review|check|analy[sz]e|rate|assess|audit|evaluate|look at) (my|our) (portfolio|holdings|stocks)|"
                         r"my (portfolio|holdings) (is|are|has|contains|:|-)|^\s*(portfolio|holdings)\s*:|\bi (hold|own|have)\b.{0,30}\d")
+_INTRADAY = re.compile(r"\bintra-?day\b|\bday ?trad\w*|\btrades? for today\b|today'?s trades?|\bscalp\w*|\btrade today\b|"
+                       r"buy today,? sell today|\bmis trades?\b|\b(stocks?|trades?|picks?) for tomorrow\b|tomorrow'?s (trades?|picks?|stocks?)")
+_SWING = re.compile(r"\bswing\b|\bbtst\b|\bstbt\b|short[- ]term (trades?|picks?|ideas?|stocks?)|for (the )?next (few|couple of) (days|weeks)|"
+                    r"\b(1|one)[- ]?(to|-|or)[- ]?(2|two) weeks\b|\bnext week\b|\bfew days\b")
+_POSITIONAL = re.compile(r"\bpositional\b|\b(1|one)[- ]?(to|-)[- ]?(6|six) months\b|\b(few|2|3|6|two|three|six) months\b|medium[- ]term")
+_TRADE_WORDS = re.compile(r"\b(trades?|ideas?|picks?|stocks?|setups?|calls?|buy|sell|recommend\w*|suggest\w*|what to|which|best|tips?|advice|advise|opportunit\w*|plan)\b")
 _CALC_EXTRA = re.compile(r"returns?\s*\??\s*$|what will i (get|have|make)|what do i get|how much (will|would|do|can)|\bbecome\b|grow(s)? to")
 
 
@@ -402,6 +408,12 @@ def parse(text: str) -> Query:
     if fund_ask and (not explaining or _FUND_HOUSE.search(low)) and not (q.term and defining and not _FUND_HOUSE.search(low)) and not re.search(r"\bvs\.? (active|passive|index|direct|regular|etf|stocks?|fd|ppf)\b|"
                                                        r"\b(active|passive|index|direct|regular) (funds? )?vs\b", low):
         return decide("fund", "asks about specific mutual funds or the best funds in a category")
+    for name, pattern in (("intraday", _INTRADAY), ("swing", _SWING), ("positional", _POSITIONAL)):
+        looking_back = q.lookback_years is not None and name != "intraday"
+        if pattern.search(low) and not explaining and not companies and not looking_back and (_TRADE_WORDS.search(low) or len(low.split()) <= 2) \
+                and not re.match(r"\s*(is|are|was|how risky|how safe|should i learn|how to learn)\b", low):
+            q.term = name
+            return decide("horizon", f"wants {name} trade ideas from a market scan")
     if _CALENDAR.search(low) and not explaining:
         return decide("calendar", "asks when the market is open")
     if _PULSE.search(low) and not companies:

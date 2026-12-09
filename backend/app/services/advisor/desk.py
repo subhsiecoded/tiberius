@@ -812,3 +812,23 @@ async def sectors(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, 
                  "- Sector funds and ETFs (e.g. an IT or bank ETF) are simpler than picking single stocks within a sector.")
     follow = [f"Best {r['label']} stocks for the long run" for r in lead[:2] if r.get("key")] + ["What's moving the market today?"]
     return "\n\n".join(parts), follow
+
+
+
+async def horizon(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, list[str]]:
+    from app.services.advisor import horizons
+
+    kind = q.term if q.term in horizons.HORIZONS else "swing"
+    profile = horizons.Profile.from_params(q.amount or q.budget, None, q.risk or "medium", q.count or 5)
+    progress.notify("market_scan")
+    started = time.monotonic()
+    result = await horizons.advise(kind, profile)
+    trace.append({"tool": f"{kind}_scan", "ms": int((time.monotonic() - started) * 1000)})
+    for step in result.get("method") or []:
+        rs.add("Scanned" if not rs.steps else "Checked", step)
+    if result.get("ideas"):
+        top = result["ideas"][0]
+        rs.add("Reached a conclusion", f"Strongest {kind} setup: {top['name']} ({top['setup'].lower()}), confidence {top['confidence']}%.")
+    body = horizons.markdown(result)
+    others = [h for h in ("intraday", "swing", "positional") if h != kind]
+    return body, [f"{horizons.HORIZONS[o]['label']} ideas" for o in others] + ["Best stocks for the long run"]

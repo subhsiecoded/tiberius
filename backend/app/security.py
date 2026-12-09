@@ -27,16 +27,6 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self.production = production
 
-    # The API only ever returns JSON, so it needs no scripts, styles or
-    # frames at all. Swagger UI (/docs, development only) loads its assets
-    # from a CDN and is exempted.
-    _API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-    _DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
-
-    def __init__(self, app, production: bool = False) -> None:
-        super().__init__(app)
-        self.production = production
-
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:

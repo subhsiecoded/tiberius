@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { displaySymbol } from "../lib/symbols";
 
 const POLL_MS = 1500;
 const clampPoll = (ms) => Math.min(30000, Math.max(800, Number(ms) || POLL_MS));
@@ -35,16 +36,16 @@ function heat(change) {
     return `color-mix(in srgb, var(${p >= 0 ? "--up" : "--down"}) ${(alpha * 62).toFixed(1)}%, transparent)`;
 }
 function short(symbol) {
-    return String(symbol || "").replace(/\.(NS|BO)$/, "");
+    return displaySymbol(symbol);
 }
 const SEGMENT_LABELS = { NORMAL_OPEN: "Open", NORMAL_CLOSE: "Closed", PRE_OPEN_START: "Pre-open", PRE_OPEN_END: "Pre-open ended", CLOSING_START: "Closing", CLOSING_END: "Closed" };
 const SEGMENT_NAMES = { NSE_EQ: "NSE equity", BSE_EQ: "BSE equity", NSE_INDEX: "NSE indices", BSE_INDEX: "BSE indices", NSE_FO: "NSE F&O", BSE_FO: "BSE F&O" };
 
-function IndexCard({ row, flash }) {
+function IndexCard({ row, flash, open }) {
     const hasRange = Number.isFinite(Number(row.high)) && Number.isFinite(Number(row.low)) && Number(row.high) > Number(row.low);
     const position = hasRange ? Math.max(0, Math.min(100, ((row.ltp - row.low) / (row.high - row.low)) * 100)) : null;
     return <article className="index-card">
-      <header><span>{row.label}</span>{row.live && <em className="live-pill">Live</em>}</header>
+      <header><span>{row.label}</span>{row.live && open && <em className="live-pill">Live</em>}</header>
       <strong key={`${row.symbol}-${row.ltp}`} className={flash ? `flash-${flash}` : ""}>{fmt(row.ltp)}</strong>
       <span className={tone(row.change_pct)}>{row.change != null ? `${row.change > 0 ? "+" : ""}${fmt(row.change)}` : ""} {pct(row.change_pct)}</span>
       {position != null && <div className="day-range" aria-label={`Day range ${fmt(row.low)} to ${fmt(row.high)}`}>
@@ -90,10 +91,10 @@ function MoverTable({ title, rows, onSelect, selected, turnover }) {
     </section>;
 }
 
-function Depth({ quote }) {
-    const depth = Array.isArray(quote?.depth) ? quote.depth.slice(0, 5) : [];
+function Depth({ quote, open }) {
+    const depth = (Array.isArray(quote?.depth) ? quote.depth.slice(0, 5) : []).filter((d) => Number(d.bid) > 0 || Number(d.ask) > 0);
     if (!depth.length) {
-        return <p className="board-empty">Market depth streams from the exchange when the server has the exchange data token. Prices still update without it.</p>;
+        return <p className="board-empty">{open ? "No bids or offers are showing for this stock right now." : "The order book is empty while the market is closed. Bids and offers return at the 09:00 IST pre-open."}</p>;
     }
     const max = Math.max(1, ...depth.flatMap((d) => [d.bid_qty || 0, d.ask_qty || 0]));
     const buy = Number(quote.total_buy_qty) || 0;
@@ -103,7 +104,7 @@ function Depth({ quote }) {
         <thead><tr><th>Bid qty</th><th>Bid</th><th>Ask</th><th>Ask qty</th></tr></thead>
         <tbody>{depth.map((d, i) => <tr key={i}>
           <td><i className="bid-bar" style={{ width: `${((d.bid_qty || 0) / max) * 100}%` }}/>{(d.bid_qty || 0).toLocaleString("en-IN")}</td>
-          <td className="positive">{fmt(d.bid)}</td><td className="negative">{fmt(d.ask)}</td>
+          <td className="positive">{Number(d.bid) > 0 ? fmt(d.bid) : "—"}</td><td className="negative">{Number(d.ask) > 0 ? fmt(d.ask) : "—"}</td>
           <td><i className="ask-bar" style={{ width: `${((d.ask_qty || 0) / max) * 100}%` }}/>{(d.ask_qty || 0).toLocaleString("en-IN")}</td>
         </tr>)}</tbody>
       </table>
@@ -206,7 +207,7 @@ export default function MarketBoard({ load, selected, selectedQuote, onSelect, o
       </div>
 
       <div className="board-headline">
-        {(board.headline || []).map((row) => <IndexCard key={row.symbol} row={row} flash={flash[row.symbol]}/>)}
+        {(board.headline || []).map((row) => <IndexCard key={row.symbol} row={row} flash={flash[row.symbol]} open={Boolean(status.open)}/>)}
       </div>
 
       <div className="board-grid">
@@ -244,8 +245,8 @@ export default function MarketBoard({ load, selected, selectedQuote, onSelect, o
         <MoverTable title="Most traded" rows={board.movers?.active || []} onSelect={onSelect} selected={selected} turnover/>
         <section className="board-panel board-depth">
           <h3>Depth · {short(selected)} <button type="button" onClick={onOpenChart}>Open chart</button></h3>
-          {selectedQuote?.ltp != null && <p className="depth-quote"><strong>{fmt(selectedQuote.ltp)}</strong> <span className={tone(selectedQuote.change_pct)}>{pct(selectedQuote.change_pct)}</span>{selectedQuote.feed === "exchange" && <em className="live-pill">Live</em>}</p>}
-          <Depth quote={selectedQuote}/>
+          {selectedQuote?.ltp != null && <p className="depth-quote"><strong>{fmt(selectedQuote.ltp)}</strong> <span className={tone(selectedQuote.change_pct)}>{pct(selectedQuote.change_pct)}</span>{selectedQuote.feed === "exchange" && status.open && <em className="live-pill">Live</em>}</p>}
+          <Depth quote={selectedQuote} open={Boolean(status.open)}/>
         </section>
         <section className="board-panel board-feed"><h3>Data feed</h3><FeedHealth feed={feed} refreshMs={clampPoll(board.refresh_ms)}/></section>
       </div>
