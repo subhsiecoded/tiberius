@@ -7,8 +7,10 @@ const sans = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], 
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-mono", display: "swap" });
 
 export const metadata = {
-    title: "Tiberius | Indian market research",
-    description: "Tiberius - a market terminal and AI research desk for NSE equities, IPOs and Indian markets."
+    title: "tiberius",
+    description: "tiberius - a live market terminal and AI investment desk for the Indian stock market.",
+    applicationName: "tiberius",
+    appleWebApp: { title: "tiberius", capable: true, statusBarStyle: "black-translucent" }
 };
 export const viewport = {
     width: "device-width",

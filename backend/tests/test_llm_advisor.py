@@ -93,7 +93,7 @@ def test_anthropic_loop_round_trips_blocks_and_hides_model_name(monkeypatch):
     assert body["output_config"] == {"effort": "medium"}
     assert {"type": "web_search_20250305", "name": "web_search", "max_uses": 3} in body["tools"]
     assert any(t.get("name") == "tiberius_research" for t in body["tools"])
-    assert "Tiberius AI" in body["system"]
+    assert "tiberius AI" in body["system"]
     msgs = client.requests[1]["body"]["messages"]
     assert msgs[-2] == {"role": "assistant", "content": first_content}
     assert msgs[-1]["content"][0]["tool_use_id"] == "toolu_1"

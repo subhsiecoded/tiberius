@@ -27,6 +27,13 @@ def bars(n=40, start=100.0, drift=0.05, seed=1):
     return out
 
 
+@pytest.fixture(autouse=True)
+def no_live_market(monkeypatch):
+    async def none(force=False):
+        return None
+    monkeypatch.setattr(hz.market_state, "snapshot", none)
+
+
 def test_profile_is_clamped_and_defaults():
     p = Profile.from_params("abc", "99", "reckless", 0)
     assert p.capital == 100_000 and p.risk_pct == 5.0 and p.appetite == "medium" and p.max_positions == 1
@@ -130,7 +137,7 @@ def test_scan_intraday_live_end_to_end(monkeypatch):
     monkeypatch.setattr(hz, "_bars_5m", five)
     res = asyncio.run(hz.scan_intraday(datetime(2026, 12, 9, 12, 0, tzinfo=IST)))
     assert res["mode"] == "live" and res["ideas"] and all(i["side"] == "long" for i in res["ideas"])
-    assert res["market"]["advancers"] > 0 and "Scanned 40" in res["method"][0]
+    assert res["market"]["advancers"] > 0 and "scanned 40 liquid stocks" in res["method"][0]
 
 
 def test_advise_sizes_ideas_and_falls_back_on_failure(monkeypatch):

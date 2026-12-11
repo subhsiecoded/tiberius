@@ -21,7 +21,7 @@ MAX_KEYS = 1500
 TOKEN_REJECTED_BACKOFF = 300.0
 REFUSED_BACKOFF = 120.0
 TOO_MANY_CONNECTIONS = ("The exchange refused the feed connection (HTTP 403). This usually means more than 2 feed "
-                        "connections are open with this token - e.g. Tiberius running on Vercel (which starts several "
+                        "connections are open with this token - e.g. tiberius running on Vercel (which starts several "
                         "copies) and on your PC at the same time. Run the live feed from one always-on backend only.")
 
 

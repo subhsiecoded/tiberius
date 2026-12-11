@@ -1,4 +1,4 @@
-# Tiberius
+# tiberius
 
 A FastAPI market-data engine with two clients: a keyboard-first Python Textual
 TUI and a responsive Next.js website that works on desktops, tablets and phones. Both clients use the same quote,
@@ -14,7 +14,7 @@ api_keys.md  Provider keys: what's wired in, what's optional, and what's not use
 
 ## AI suggestions: `ai-suggest`
 
-Type `ai-suggest` in either client (web or TUI) to have Tiberius's learning
+Type `ai-suggest` in either client (web or TUI) to have tiberius's learning
 agent rank your watchlist - or `ai-suggest india` for the most-traded NSE
 shares - and propose a risk-capped allocation. Full usage is in
 `commands.md` §9a; the engine is `backend/app/services/ai_advisor.py`.
@@ -61,12 +61,12 @@ filesystem is read-only, so set `AI_MODEL_PATH=/tmp/tiberius_ai_model.json`
 (or leave it - the model then lives in memory per instance). With Docker
 Compose the model persists in the `tiberius-ai` volume.
 
-## Tiberius AI: ask in plain language
+## tiberius AI: ask in plain language
 
 Type a question straight into the command bar - `what should I invest in
 based on the last 1 year?`, `₹10k a month for 20 years at 12%`, `how do I
-start investing?` - or press **Ask Tiberius AI** in the web header (`ask ...`
-in the TUI). There is one assistant, **Tiberius AI**, with no modes to pick.
+start investing?` - or press **Ask tiberius AI** in the web header (`ask ...`
+in the TUI). There is one assistant, **tiberius AI**, with no modes to pick.
 No provider name appears anywhere in the UI, in error messages or in API
 responses.
 
@@ -93,7 +93,7 @@ without one, the built-in engine answers on its own.
 
 ### How it answers - and shows its reasoning
 Every question goes through the same pipeline (`backend/app/services/advisor/`),
-and every step it takes is listed under the answer as **How Tiberius
+and every step it takes is listed under the answer as **How tiberius
 reasoned** - so you can check the thinking, not just the conclusion.
 
 1. **Understands** the question (`nlu.py`): a scored reading of what you
@@ -155,7 +155,7 @@ the engine. The engine always analyses first; the model receives that whole
 analysis (data, picks, reasoning), thinks it through step by step - what
 exactly is being asked, which evidence answers it, checking every figure,
 the strongest case against - and writes the final answer, adding news,
-context and anything the engine doesn't cover. It can also call Tiberius's
+context and anything the engine doesn't cover. It can also call tiberius's
 tools itself (quotes, history, the screener, the quant model, news, IPOs,
 calculators).
 
@@ -178,7 +178,7 @@ language model for the quickest reply.
 Honest scope: no language model is trained on stock prices here, and none is
 built from scratch - that takes data-centre budgets. What *is* trained on the
 whole market is the quant model (below), and the language model's numbers
-always come from Tiberius's data, never from memory. Every investment answer
+always come from tiberius's data, never from memory. Every investment answer
 is labelled as AI-generated research, not advice from a SEBI-registered
 adviser.
 
@@ -198,7 +198,7 @@ Defence in depth across both tiers:
 | Browser hardening | Per-request nonce Content-Security-Policy with `strict-dynamic` (`web/proxy.js`); HSTS, `X-Frame-Options`, COOP/CORP, `nosniff`, strict Permissions-Policy (`web/next.config.mjs`). |
 | Backend proxy | Path allowlist, query-parameter allowlist and length cap, server-only backend token. |
 | Live stream | WebSocket tickets are signed, audience/issuer-bound, 60-second, and **single-use** (replay cache on `jti`); origin allowlist; per-IP and per-message caps. |
-| Tiberius AI | The engine needs no third-party AI; profile stays client-side. Optional language model: read-only tools, untrusted-content handling, server-side key, rate/day/token caps, automatic rest after failures, loopback-only without a server token, CSRF-checked POST through the Next.js proxy, Markdown rendered without `innerHTML`. |
+| tiberius AI | The engine needs no third-party AI; profile stays client-side. Optional language model: read-only tools, untrusted-content handling, server-side key, rate/day/token caps, automatic rest after failures, loopback-only without a server token, CSRF-checked POST through the Next.js proxy, Markdown rendered without `innerHTML`. |
 | Backend API | Constant-time server token check; JSON-only CSP; `no-store` caching; request-body size limit; sanitised request IDs (no log injection); interactive docs disabled in production; rate limits on every data route, including `ai-suggest`. |
 | Dependencies | `python-jose` 3.4.0 (fixes CVE-2024-33663/33664) and FastAPI 0.115.6 (pulls a Starlette with the CVE-2024-47874 fix). |
 | Containers | Non-root users, read-only backend filesystem, dropped Linux capabilities, `no-new-privileges`. |
@@ -263,7 +263,7 @@ serverless hosting falls back to Yahoo polling.
 
 ### 1. A quant model trained on the whole NSE market
 
-`ai-suggest`, the AI picks tab and Tiberius AI all use one reinforcement-learning
+`ai-suggest`, the AI picks tab and tiberius AI all use one reinforcement-learning
 quant model. It can now be pre-trained on every NSE equity's daily history,
 not just your watchlist:
 
@@ -305,11 +305,11 @@ returns open and upcoming IPOs with price band, bidding dates, issue size and
 live subscription. Source: Upstox's official IPO API when
 `UPSTOX_ACCESS_TOKEN` is set, NSE's public issue lists otherwise. Results are
 cached for 30 minutes. In the website open the IPOs tab or type `ipo`; in the
-TUI type `ipo`; or ask Tiberius AI "which IPOs are open this week?".
+TUI type `ipo`; or ask tiberius AI "which IPOs are open this week?".
 
 ### 3. A streaming, professional chat
 
-Tiberius AI now streams its progress (pulling quotes, analysing history,
+tiberius AI now streams its progress (pulling quotes, analysing history,
 running the model, writing), and every answer has Copy and Regenerate. You
 can stop an answer mid-way, and the conversation survives a page reload
 within the tab. Endpoint: `POST /api/ai/ask/stream` (server-sent events).

@@ -49,7 +49,7 @@ TOPICS: dict[str, dict] = {
     },
     "etf": {
         "keys": ["etf", "exchange traded fund", "niftybees", "goldbees"],
-        "text": "**ETF (Exchange-Traded Fund)** - a fund holding a basket (e.g. all Nifty 50 companies) that trades on the exchange like a share, at live prices. Low cost and instantly diversified; needs a demat account. Tiberius uses NIFTYBEES (Nifty 50), JUNIORBEES (Next 50), GOLDBEES (gold), LIQUIDBEES (cash-like) and sector ETFs as building blocks. Check liquidity (volume) and tracking error.",
+        "text": "**ETF (Exchange-Traded Fund)** - a fund holding a basket (e.g. all Nifty 50 companies) that trades on the exchange like a share, at live prices. Low cost and instantly diversified; needs a demat account. tiberius uses NIFTYBEES (Nifty 50), JUNIORBEES (Next 50), GOLDBEES (gold), LIQUIDBEES (cash-like) and sector ETFs as building blocks. Check liquidity (volume) and tracking error.",
     },
     "elss": {
         "keys": ["elss", "tax saving fund", "tax saver", "80c"],
@@ -97,7 +97,7 @@ TOPICS: dict[str, dict] = {
     },
     "eps roe": {
         "keys": ["eps", "earnings per share", "roe", "return on equity", "roce", "debt to equity", "debt-to-equity", "fundamentals", "balance sheet"],
-        "text": "**Key fundamentals:** **EPS** (profit per share) - look for steady growth; **ROE / ROCE** - how efficiently the company earns on capital (consistently above ~15% is strong); **debt-to-equity** - leverage (lower is safer outside banks); **operating cash flow** - profits should turn into cash. Tiberius's built-in engine works from prices; ask in research mode for company financials.",
+        "text": "**Key fundamentals:** **EPS** (profit per share) - look for steady growth; **ROE / ROCE** - how efficiently the company earns on capital (consistently above ~15% is strong); **debt-to-equity** - leverage (lower is safer outside banks); **operating cash flow** - profits should turn into cash. tiberius's built-in engine works from prices; ask in research mode for company financials.",
     },
     "dividend": {
         "keys": ["dividend", "dividend yield", "payout"],
@@ -109,7 +109,7 @@ TOPICS: dict[str, dict] = {
     },
     "fundamental technical": {
         "keys": ["fundamental analysis", "technical analysis", "fundamental vs technical", "chart analysis"],
-        "text": "**Fundamental analysis** values the business (earnings, growth, balance sheet, management, valuation) - it drives long-run returns. **Technical analysis** studies price and volume patterns (trends, moving averages, RSI, support/resistance) - useful for timing and risk control, weaker as a predictor on its own. Tiberius combines long-run price behaviour with a learning model and shows its own track record.",
+        "text": "**Fundamental analysis** values the business (earnings, growth, balance sheet, management, valuation) - it drives long-run returns. **Technical analysis** studies price and volume patterns (trends, moving averages, RSI, support/resistance) - useful for timing and risk control, weaker as a predictor on its own. tiberius combines long-run price behaviour with a learning model and shows its own track record.",
     },
     "support resistance": {
         "keys": ["support", "resistance", "breakout", "breakdown", "trendline"],
@@ -125,7 +125,7 @@ TOPICS: dict[str, dict] = {
     },
     "volume candles": {
         "keys": ["volume", "candlestick", "candle", "doji", "hammer", "ohlc"],
-        "text": "**Volume** is how many shares traded - big moves on high volume carry more conviction. **Candlesticks** show each period's open, high, low and close (OHLC); patterns like doji or hammer hint at indecision or reversal but are unreliable in isolation. Tiberius's chart shows OHLC candles with volume and moving averages.",
+        "text": "**Volume** is how many shares traded - big moves on high volume carry more conviction. **Candlesticks** show each period's open, high, low and close (OHLC); patterns like doji or hammer hint at indecision or reversal but are unreliable in isolation. tiberius's chart shows OHLC candles with volume and moving averages.",
     },
     "volatility beta": {
         "keys": ["volatility", "beta", "standard deviation", "risk measure", "how risky"],
@@ -141,7 +141,7 @@ TOPICS: dict[str, dict] = {
     },
     "asset allocation": {
         "keys": ["asset allocation", "portfolio mix", "equity debt ratio", "how much in equity", "100 minus age"],
-        "text": "**Asset allocation** - how you split money between equity, debt, gold and cash - drives most of a portfolio's risk and return. Set it by **horizon** (money needed within 3 years shouldn't depend on stocks) and **risk tolerance**. Tiberius's planner starts from conservative/moderate/aggressive equity levels of roughly 35/60/80% and adjusts for horizon.",
+        "text": "**Asset allocation** - how you split money between equity, debt, gold and cash - drives most of a portfolio's risk and return. Set it by **horizon** (money needed within 3 years shouldn't depend on stocks) and **risk tolerance**. tiberius's planner starts from conservative/moderate/aggressive equity levels of roughly 35/60/80% and adjusts for horizon.",
     },
     "rebalancing": {
         "keys": ["rebalanc"],
@@ -169,7 +169,7 @@ TOPICS: dict[str, dict] = {
     },
     "rupee": {
         "keys": ["rupee", "usd inr", "dollar", "currency", "forex"],
-        "text": "A **weaker rupee** helps exporters (IT services, pharma) whose revenue is in dollars, and hurts importers and companies with dollar debt (oil marketing, some airlines). Tiberius's briefing shows USD/INR so you can see this link day to day.",
+        "text": "A **weaker rupee** helps exporters (IT services, pharma) whose revenue is in dollars, and hurts importers and companies with dollar debt (oil marketing, some airlines). tiberius's briefing shows USD/INR so you can see this link day to day.",
     },
     "budget": {
         "keys": ["budget", "union budget", "fiscal deficit", "government spending"],
@@ -193,7 +193,7 @@ TOPICS: dict[str, dict] = {
     },
     "position sizing": {
         "keys": ["position size", "position sizing", "how much to invest in one stock", "how much per stock", "risk reward", "risk-reward"],
-        "text": "**Position sizing** decides how much of your portfolio goes into one idea. Keeping single stocks to a few percent each (Tiberius uses 4/7/10% caps for low/medium/high risk) means one mistake can't derail you. **Risk-reward** compares potential gain with potential loss; aim for ideas where the upside clearly outweighs the downside.",
+        "text": "**Position sizing** decides how much of your portfolio goes into one idea. Keeping single stocks to a few percent each (tiberius uses 4/7/10% caps for low/medium/high risk) means one mistake can't derail you. **Risk-reward** compares potential gain with potential loss; aim for ideas where the upside clearly outweighs the downside.",
     },
     "behaviour": {
         "keys": ["fomo", "panic", "emotions", "psychology", "behavioural", "mistakes investors make", "common mistakes"],
@@ -245,7 +245,7 @@ TOPICS: dict[str, dict] = {
     },
     "tiberius model": {
         "keys": ["how does tiberius", "how does the model", "how does ai-suggest", "quant model", "rank ic", "how do you work", "how does this ai work", "your model"],
-        "text": "**How Tiberius AI decides:** a reinforcement-learning quant agent learns from up to 5 years of daily prices with delayed rewards and no look-ahead, in 5, 10 and 20-day versions, and keeps an out-of-sample track record (rank IC, t-stat, hit rate). It only influences advice when that record shows an edge. Long-run picks blend this with risk-adjusted multi-year returns, weighted by your horizon, and a rules-based planner sizes positions within strict caps.",
+        "text": "**How tiberius AI decides:** a reinforcement-learning quant agent learns from up to 5 years of daily prices with delayed rewards and no look-ahead, in 5, 10 and 20-day versions, and keeps an out-of-sample track record (rank IC, t-stat, hit rate). It only influences advice when that record shows an edge. Long-run picks blend this with risk-adjusted multi-year returns, weighted by your horizon, and a rules-based planner sizes positions within strict caps.",
     },
 }
 

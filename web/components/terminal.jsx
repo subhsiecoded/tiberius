@@ -8,6 +8,7 @@ import MarketBoard from "./market-board";
 import ThemeSwitch from "./theme-switch";
 import AdvisorDesk from "./advisor-desk";
 import PanelBoundary from "./panel-boundary";
+import BrandMark from "./brand-mark";
 import { displaySymbol, exchangeOf } from "../lib/symbols";
 const DEFAULT_SYMBOLS = ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "^NSEI", "^NSEBANK", "BTC-USD", "AAPL"];
 const INTERVALS = ["1m", "5m", "15m", "1h", "1d", "1w"];
@@ -266,6 +267,7 @@ export default function Terminal() {
     const [watchlist, setWatchlist] = useState(DEFAULT_SYMBOLS);
     const [selected, setSelected] = useState("RELIANCE.NS");
     const [quotes, setQuotes] = useState({});
+    const [tracked, setTracked] = useState([]);
     const [candles, setCandles] = useState([]);
     const [indicators, setIndicators] = useState({});
     const [interval, setIntervalValue] = useState("1d");
@@ -431,7 +433,7 @@ export default function Terminal() {
         return () => observer.disconnect();
     }, []);
     const refreshQuotes = useCallback(async () => {
-        const symbols = cleanSymbols([...watchlist, selected]);
+        const symbols = cleanSymbols(deskOpen ? [...tracked, selected, ...watchlist] : [...watchlist, selected]).slice(0, 50);
         if (!symbols.length)
             return;
         try {
@@ -451,7 +453,7 @@ export default function Terminal() {
             setPollOk(false);
             setFeedback(`[quotes] ${error instanceof Error ? error.message : "Could not load quotes"}`);
         }
-    }, [watchlist, selected]);
+    }, [watchlist, selected, tracked, deskOpen]);
     const refreshChart = useCallback(async () => {
         const requestId = ++chartRequestId.current;
         setBusy(true);
@@ -481,7 +483,7 @@ export default function Terminal() {
             if (!alive) return;
             if (!document.hidden) await refreshQuotes();
             const session = marketSession();
-            const wait = streaming ? 60000 : session === "open" ? (boardOpen || deskOpen ? 3000 : 1000) : session === "pre-open" ? 2000 : 15000;
+            const wait = streaming && !deskOpen ? 60000 : session === "open" ? (boardOpen || deskOpen ? 3000 : 1000) : session === "pre-open" ? 2000 : 15000;
             if (alive) timer = window.setTimeout(loop, wait);
         };
         void loop();
@@ -901,7 +903,7 @@ export default function Terminal() {
         const pending = { id, role: "assistant", content: "", pending: true, progress: [], question };
         setChatTurns(options.replaceLast ? [...base, pending] : [...base, { role: "user", content: question }, pending]);
         setChatBusy(true);
-        setFeedback("[ai] Tiberius AI is working on it…");
+        setFeedback("[ai] tiberius AI is working on it…");
         const controller = new AbortController();
         chatAbort.current = controller;
         const patch = (changes) => setChatTurns((current) => current.map((turn) => (turn.id === id ? { ...turn, ...changes } : turn)));
@@ -911,7 +913,7 @@ export default function Terminal() {
                 { signal: controller.signal, onProgress: (label) => setChatTurns((current) => current.map((turn) => (turn.id === id ? { ...turn, progress: [...turn.progress, label] } : turn))) }
             );
             patch({ pending: false, content: String(payload.answer || ""), sources: payload.sources, reasoning: Array.isArray(payload.reasoning) ? payload.reasoning.slice(0, 20) : [], elapsedMs: payload.elapsed_ms, suggestions: payload.suggestions });
-            setFeedback("[ai] Tiberius AI answered - Esc returns to the terminal");
+            setFeedback("[ai] tiberius AI answered - Esc returns to the terminal");
         }
         catch (error) {
             if (controller.signal.aborted) {
@@ -919,7 +921,7 @@ export default function Terminal() {
                 setFeedback("[ai] stopped");
             }
             else {
-                const message = error instanceof Error ? error.message : "Tiberius AI is unavailable";
+                const message = error instanceof Error ? error.message : "tiberius AI is unavailable";
                 patch({ pending: false, error: true, content: `**Couldn't answer:** ${message}` });
                 setFeedback(`[ai] ${message}`);
             }
@@ -1093,7 +1095,7 @@ export default function Terminal() {
         else if (["ipo", "ipos"].includes(verb)) {
             setMobileView("research");
             await activateSideTab("ipo");
-            setFeedback("open and upcoming IPOs - ask Tiberius AI about any of them");
+            setFeedback("open and upcoming IPOs - ask tiberius AI about any of them");
         }
         else if (verb === "briefing") {
             await loadBriefing();
@@ -1209,7 +1211,7 @@ export default function Terminal() {
     }
     return (<main className="terminal-shell">
       <header className="terminal-header">
-        <div className="brand-lockup"><span className="brand-glyph">TB</span><span className="brand-name">Tiberius</span><span className="brand-tag">Indian markets research</span></div>
+        <div className="brand-lockup"><span className="brand-name"><BrandMark/>tiberius</span><span className="brand-tag">Indian markets research</span></div>
         <div className="view-switch" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected={boardOpen && !deskOpen} onClick={() => showView("board")}>Board</button><button type="button" role="tab" aria-selected={deskOpen} onClick={() => showView("advisor")}>Advisor</button><button type="button" role="tab" aria-selected={!boardOpen && !deskOpen} onClick={() => showView("terminal")}>Terminal</button></div>
         <div className="header-right">{(() => {
             const session = marketSession(clock || new Date());
@@ -1218,12 +1220,13 @@ export default function Terminal() {
             const cls = !connected ? status : session === "closed" ? "idle" : "live";
             const label = !connected ? status.charAt(0).toUpperCase() + status.slice(1) : session === "open" ? "Live" : session === "pre-open" ? "Pre-open" : "Market closed";
             return <><span className={`status-dot ${cls}`} title={connected ? (session === "closed" ? "Showing the last traded prices" : "Prices update in real time while the market is open") : undefined}/> <span className={`status-label ${cls}`}>{label}</span></>;
-        })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><button className="logout-button ask-button" onClick={() => openAdvisor("chat")}>Ask Tiberius AI</button><button className="logout-button" onClick={signOut}>Sign out</button></div>
+        })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><button className="logout-button ask-button" onClick={() => openAdvisor("chat")}>Ask tiberius AI</button><button className="logout-button" onClick={signOut}>Sign out</button></div>
       </header>
 
       {deskOpen ? <PanelBoundary name="advisor"><AdvisorDesk load={api} profile={advisorProfile} onProfile={saveProfile}
         onOpenChart={(symbol) => { showView("terminal"); setMobileView("chart"); void selectSymbol(symbol); }}
-        onWatch={(symbol) => addWatchlist([symbol])} onAsk={(prompt) => void askAdvisor(prompt)}/></PanelBoundary> : boardOpen ? <PanelBoundary name="market board"><MarketBoard load={fetchBoard} selected={selected} selectedQuote={quotes[selected]} onSelect={(symbol) => void selectSymbol(symbol)} onOpenChart={() => { showView("terminal"); setMobileView("chart"); }}/></PanelBoundary> : (
+        onWatch={(symbol) => addWatchlist([symbol])} onAsk={(prompt) => void askAdvisor(prompt)}
+        quotes={quotes} onTrack={setTracked}/></PanelBoundary> : boardOpen ? <PanelBoundary name="market board"><MarketBoard load={fetchBoard} selected={selected} selectedQuote={quotes[selected]} onSelect={(symbol) => void selectSymbol(symbol)} onOpenChart={() => { showView("terminal"); setMobileView("chart"); }}/></PanelBoundary> : (
       <section className="terminal-body" data-view={mobileView}>
         <aside className="watchlist-panel">
           <div className="panel-heading"><span>Watchlist</span><span className="panel-count">{watchlist.length.toString().padStart(2, "0")}</span></div>
@@ -1360,7 +1363,7 @@ function IpoList({ payload }) {
               </article>)}
             </section>;
         })}
-      <p className="ipo-source">Source: {({ exchange: "exchange data", nse: "NSE" })[String(payload?.source).toLowerCase()] || "exchange feeds"}. Read the red herring prospectus (RHP) before applying, and ask Tiberius AI to walk you through any issue.</p>
+      <p className="ipo-source">Source: {({ exchange: "exchange data", nse: "NSE" })[String(payload?.source).toLowerCase()] || "exchange feeds"}. Read the red herring prospectus (RHP) before applying, and ask tiberius AI to walk you through any issue.</p>
     </div>;
 }
 function NotificationCenter({ notices, onDismiss }) {
@@ -1496,7 +1499,7 @@ function HelpOverlay({ onClose }) {
         ["india-movers gainers", "Open the NSE-wide screener; categories include losers, active, turnover, unusual-volume and all"],
         ["news", "Show company news when Finnhub is configured on the backend"],
         ["interval 1m|5m|15m|1h|1d|1w", "Change chart resolution"],
-        ["ask <anything> / just type a question", "Tiberius AI: stock picks, comparisons, plans, calculations, market explanations - in plain language"],
+        ["ask <anything> / just type a question", "tiberius AI: stock picks, comparisons, plans, calculations, market explanations - in plain language"],
         ["briefing", "Today's pre-planned briefing: market tone, sector heatmap, model picks and your plan"],
         ["ipo", "Open and upcoming IPOs with price bands, dates and subscription"],
         ["board", "Market board: live NSE/BSE indices, Nifty 50 heatmap, breadth, sectors, movers, market depth"],
@@ -1509,7 +1512,7 @@ function HelpOverlay({ onClose }) {
         ["help / ?", "Show this command reference"]
     ];
     return <div className="overlay-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget)
-        onClose(); }}><section className="help-window"><div className="overlay-title"><b>Command reference</b><button onClick={onClose}>Close</button></div>{commands.map(([command, description]) => <div className="help-row" key={command}><code>{command}</code><span>{description}</span></div>)}<p className="overlay-footnote">Your watchlist is saved in this browser. Tiberius is a research terminal and does not place orders.</p></section></div>;
+        onClose(); }}><section className="help-window"><div className="overlay-title"><b>Command reference</b><button onClick={onClose}>Close</button></div>{commands.map(([command, description]) => <div className="help-row" key={command}><code>{command}</code><span>{description}</span></div>)}<p className="overlay-footnote">Your watchlist is saved in this browser. tiberius is a research terminal and does not place orders.</p></section></div>;
 }
 function ScreenerOverlay({ payload, category, rows, filter, live, busy, onFilter, onCategory, onRefresh, onLive, onSelect, onWatch, onDetails, onClose }) {
     const refreshRef = useRef(onRefresh);

@@ -1,4 +1,4 @@
-# Tiberius - Command Guide (Simple English)
+# tiberius - Command Guide (Simple English)
 
 This guide explains the commands and keyboard controls that are present in this project. You can type commands in the input line at the bottom of the terminal. Press `/` from anywhere to move the cursor to that input line.
 
@@ -338,12 +338,12 @@ ipo
 
 This opens the IPO list: issues open for bidding now and the upcoming ones,
 with price band, dates, size and subscription. On the website you can also tap
-the IPOs tab. To go deeper, ask Tiberius AI, for example
+the IPOs tab. To go deeper, ask tiberius AI, for example
 "which IPOs are open this week?" or "is the Meridian Cables IPO worth applying for?".
 
 ## 9a. AI suggestions (`ai-suggest`)
 
-`ai-suggest` asks Tiberius's learning agent which instruments in a universe look most favourable over the next few trading days, and how much of a portfolio it would tilt toward each one.
+`ai-suggest` asks tiberius's learning agent which instruments in a universe look most favourable over the next few trading days, and how much of a portfolio it would tilt toward each one.
 
 ```text
 ai-suggest                                   # rank your watchlist (needs 3+ symbols)
@@ -369,7 +369,7 @@ How it learns: the first run on a new universe replays up to 5 years of daily hi
 
 This is a research aid, not investment advice. It only sees price and volume history; it knows nothing about earnings, news, valuations or your personal situation, and a pattern that worked in the past can stop working.
 
-## 9b. Ask Tiberius AI in plain language
+## 9b. Ask tiberius AI in plain language
 
 You don't need special syntax - type a question into the command bar:
 
@@ -384,16 +384,16 @@ how do I start investing?
 top gainers today
 ```
 
-Anything with three or more words, or ending in `?`, goes to Tiberius AI; `ask` and `chat` open it explicitly.
+Anything with three or more words, or ending in `?`, goes to tiberius AI; `ask` and `chat` open it explicitly.
 
 | Command | What it does |
 |---|---|
-| `ask <question>` | Ask Tiberius AI anything (typing a question works too) |
+| `ask <question>` | Ask tiberius AI anything (typing a question works too) |
 | `instant <question>` | Quickest answer, skipping the language-model write-up (TUI) |
 | `briefing` | Today's pre-planned briefing: market tone, sector heatmap, long-run leaders, model conviction and your plan |
 | `profile amount=2L sip=10k horizon=5 risk=medium` | Save your investor profile so every answer is sized for you (`profile` shows it, `profile clear` removes it) |
 
-On the website, the Tiberius AI window has **Chat**, **Briefing** and **Profile** buttons, one-click preset questions and follow-up suggestions. Every answer has a **How Tiberius reasoned** panel: open it to see how your question was read, what was scanned and filtered, how the evidence was weighted and why it reached its conclusion. The profile is stored in your browser; the TUI keeps it in `~/.tiberius/profile.json`.
+On the website, the tiberius AI window has **Chat**, **Briefing** and **Profile** buttons, one-click preset questions and follow-up suggestions. Every answer has a **How tiberius reasoned** panel: open it to see how your question was read, what was scanned and filtered, how the evidence was weighted and why it reached its conclusion. The profile is stored in your browser; the TUI keeps it in `~/.tiberius/profile.json`.
 
 Answers are AI-generated research to inform your own decisions, not advice from a SEBI-registered adviser.
 

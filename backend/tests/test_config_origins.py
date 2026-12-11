@@ -3,7 +3,7 @@ from app.config import parse_frontend_origins
 
 def test_parse_frontend_origins_normalizes_and_deduplicates():
     assert parse_frontend_origins(
-        " https://Tiberius-Web.vercel.app/ , https://tiberius-web.vercel.app, http://localhost:3000 "
+        " https://tiberius-Web.vercel.app/ , https://tiberius-web.vercel.app, http://localhost:3000 "
     ) == [
         "https://tiberius-web.vercel.app",
         "http://localhost:3000",

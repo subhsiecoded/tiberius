@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import BrandMark from "./brand-mark";
 import { useState } from "react";
 import ThemeSwitch from "./theme-switch";
 export default function LoginForm() {
@@ -32,17 +33,17 @@ export default function LoginForm() {
     }
     return (<main className="login-shell">
       <header className="login-masthead">
-        <div><div className="login-mark">Tiberius</div><p>Indian markets research</p></div>
+        <div><div className="login-mark"><BrandMark size={34}/>tiberius</div><p>Indian markets research</p></div>
         <ThemeSwitch/>
       </header>
       <form className="login-card" onSubmit={submit}>
         <h1>Sign in</h1>
-        <p className="muted">Research Indian equities, IPOs and market data with Tiberius AI. Enter the access password your workspace owner shared with you.</p>
+        <p className="muted">Research Indian equities, IPOs and market data with tiberius AI. Enter the access password your workspace owner shared with you.</p>
         <label htmlFor="terminal-password">Access password</label>
         <input id="terminal-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required autoFocus/>
         {error && <p className="login-error">{error}</p>}
         <button type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        <p className="login-foot">Private workspace. Tiberius is a research tool and never places orders.</p>
+        <p className="login-foot">Private workspace. tiberius is a research tool and never places orders.</p>
       </form>
     </main>);
 }

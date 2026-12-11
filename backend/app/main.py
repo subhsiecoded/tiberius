@@ -100,7 +100,7 @@ async def lifespan(app: FastAPI):
 IS_PRODUCTION = settings.environment.lower() == "production"
 
 app = FastAPI(
-    title="Tiberius API",
+    title="tiberius API",
     lifespan=lifespan,
     docs_url=None if IS_PRODUCTION else "/docs",
     redoc_url=None if IS_PRODUCTION else "/redoc",

@@ -137,7 +137,7 @@ async def train(args) -> int:
             print("! existing model could not be verified with this key - training a fresh one")
     todo = [s for s in symbols if s not in done]
     random.Random(42).shuffle(todo)
-    print(f"Tiberius market training: {len(symbols)} symbols, {len(done)} already done, {len(todo)} to go, "
+    print(f"tiberius market training: {len(symbols)} symbols, {len(done)} already done, {len(todo)} to go, "
           f"batches of {args.batch_size}, history {args.range}")
 
     gate = asyncio.Semaphore(args.concurrency)
@@ -195,7 +195,7 @@ async def train(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Train the Tiberius market model on NSE price history.")
+    parser = argparse.ArgumentParser(description="Train the tiberius market model on NSE price history.")
     parser.add_argument("--out", default=str(DEFAULT_OUT))
     parser.add_argument("--range", default="5y", choices=["2y", "5y", "10y"])
     parser.add_argument("--batch-size", type=int, default=80)

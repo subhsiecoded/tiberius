@@ -53,7 +53,7 @@ export async function askStream(body, { onProgress, signal } = {}) {
         buffer = parseEvents(buffer + decoder.decode(value, { stream: true }), (event, data) => {
             if (event === "progress" && onProgress) onProgress(String(data.label || ""));
             else if (event === "answer") answer = data;
-            else if (event === "error") failure = new Error(String(data.detail || "Tiberius AI couldn't answer"));
+            else if (event === "error") failure = new Error(String(data.detail || "tiberius AI couldn't answer"));
         });
     }
     if (failure) throw failure;

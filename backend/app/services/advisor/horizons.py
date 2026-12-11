@@ -5,11 +5,11 @@ import logging
 import math
 import statistics
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from app.services import live_quotes
-from app.services.advisor import insight, market_scan, technicals
+from app.services.advisor import insight, market_scan, market_state, technicals
 from app.services.advisor.universes import display_name
 
 logger = logging.getLogger("tiberius.advisor.horizons")
@@ -21,7 +21,7 @@ HORIZONS = {
     "positional": {"label": "Positional", "holding": "1 to 6 months", "risk_pct": 1.25, "cap_pct": 15.0},
     "longterm": {"label": "Long term", "holding": "3 years or more", "risk_pct": None, "cap_pct": 12.0},
 }
-CACHE_TTL = {"intraday": 60, "swing": 20 * 60, "positional": 2 * 3600, "longterm": 6 * 3600}
+CACHE_TTL = {"intraday": 45, "swing": 20 * 60, "positional": 2 * 3600, "longterm": 6 * 3600}
 CLOSED_TTL = {"intraday": 15 * 60}
 _cache: dict[str, tuple[float, dict]] = {}
 _locks: dict[str, asyncio.Lock] = {}
@@ -125,6 +125,82 @@ def _liquid(rows: list[dict], n: int, min_turnover: float, min_price: float = 20
            and (_f(r.get("ltp")) or min_price) >= min_price]
     out.sort(key=lambda r: -(_f(r.get("avg_turnover")) or 0))
     return out[:n]
+
+
+def movers_from_state(state: dict | None, limit: int = 60) -> list[str]:
+    out: list[str] = []
+    for key in ("volume_shockers", "gainers", "losers", "breakouts_52w", "breakdowns_52w", "most_active"):
+        for row in ((state or {}).get("leaders") or {}).get(key) or []:
+            sym = row.get("symbol")
+            if sym and sym.endswith(".NS") and sym not in out:
+                out.append(sym)
+    return out[:limit]
+
+
+SHORT_SIZE = {"risk_on": 0.5, "constructive": 0.75, "mixed": 0.75, "cautious": 1.0, "risk_off": 1.0}
+ALIGN_WEIGHT = {"intraday": 8, "swing": 6, "positional": 4, "longterm": 0}
+
+
+def size_multiplier(state: dict | None, side: str) -> float:
+    reg = (state or {}).get("regime") or {}
+    key = reg.get("key") or "mixed"
+    if reg.get("score") is None:
+        return 1.0
+    if side == "short":
+        return SHORT_SIZE.get(key, 0.75)
+    return float((reg.get("stance") or {}).get("size_multiplier") or 1.0)
+
+
+def apply_market(ideas: list[dict], horizon: str, state: dict | None) -> list[dict]:
+    if not state:
+        return ideas
+    reg = state.get("regime") or {}
+    score = reg.get("score")
+    bias = float((reg.get("stance") or {}).get("long_bias") or 0.0) if score is not None else 0.0
+    groups = {g["industry"]: g for g in state.get("industries") or []}
+    out = []
+    for idea in ideas:
+        i = dict(idea)
+        reasons, risks = list(i.get("reasons") or []), list(i.get("risks") or [])
+        sign = 1 if i.get("side", "long") == "long" else -1
+        industry = i.get("industry") or market_state.industry_of(i.get("symbol", ""))
+        tilt = 0.0
+        if industry:
+            i["industry"] = industry
+            g = groups.get(industry)
+            if g and horizon != "longterm":
+                tilt = max(-8.0, min(8.0, 4 * g["strength"] * sign))
+                if tilt >= 2:
+                    reasons.append(f"Sector tailwind: {industry} {g['median_change_pct']:+.2f}% today, {g['pct_advancing']:.0f}% of its stocks up")
+                elif tilt <= -2:
+                    risks.append(f"Sector headwind: {industry} {g['median_change_pct']:+.2f}% today, {g['pct_advancing']:.0f}% of its stocks up")
+        align = bias * sign * ALIGN_WEIGHT[horizon]
+        if score is not None and align >= 3:
+            reasons.append(f"With the market: {reg.get('label', 'mixed').lower()} tape ({score:+d}/100)")
+        elif score is not None and align <= -3:
+            risks.append(f"Against the market: the tape is {reg.get('label', 'mixed').lower()} ({score:+d}/100) - size is cut, or wait")
+        if isinstance(i.get("confidence"), (int, float)):
+            i["confidence"] = int(max(5, min(95, round(i["confidence"] + tilt + align))))
+        i["market_fit"] = round(tilt + align, 1)
+        i["reasons"], i["risks"] = reasons[:6], risks[:5]
+        out.append(i)
+    if horizon == "intraday":
+        prefer_short = bias < -0.25
+        out.sort(key=lambda i: ((i.get("side") == "short") != prefer_short, -(i.get("confidence") or 0)))
+    elif horizon != "longterm":
+        out.sort(key=lambda i: -(i.get("confidence") or 0))
+    return out
+
+
+def state_summary(state: dict | None, horizon: str) -> dict | None:
+    if not state:
+        return None
+    reg = state.get("regime") or {}
+    stance = reg.get("stance") or {}
+    return {"label": reg.get("label"), "key": reg.get("key"), "score": reg.get("score"), "headline": reg.get("headline"),
+            "components": reg.get("components") or [], "favour": stance.get("favour") or [], "avoid": stance.get("avoid") or [],
+            "size_multiplier": stance.get("size_multiplier"), "playbook": (state.get("playbook") or {}).get(horizon),
+            "narrative": state.get("narrative"), "as_of": state.get("as_of"), "coverage": state.get("coverage")}
 
 
 def _session_label(session: str) -> str:
@@ -294,12 +370,18 @@ async def scan_intraday(now: datetime | None = None) -> dict:
     now = (now or datetime.now(IST)).astimezone(IST)
     session = live_quotes.session(now)
     rows, source = await _universe_rows()
-    universe = _liquid(rows, 220, 2e8)
+    universe = _liquid(rows, 500, 1e8)
     if len(universe) < 30:
-        universe = _liquid(rows, 220, 5e7)
+        universe = _liquid(rows, 500, 2e7)
     avg_vol = {r["symbol"]: (_f(r.get("avg_turnover")) or 0) / (_f(r.get("ltp")) or 1) for r in universe}
     atr_pct = {r["symbol"]: (_f(r.get("volatility_pct")) or 30) / math.sqrt(252) for r in universe}
     symbols = [r["symbol"] for r in universe]
+    state = await _bounded(market_state.snapshot(), 20)
+    whole = (state or {}).get("coverage", {}).get("stocks") or 0
+    for s in movers_from_state(state):
+        if s not in avg_vol:
+            symbols.append(s)
+            avg_vol[s] = None
     quotes = await _bounded(live_quotes.get(symbols + ["^NSEI"]), 25, {}) or {}
     nifty = quotes.get("^NSEI") or {}
     nifty_chg = _f(nifty.get("change_pct")) or 0.0
@@ -315,7 +397,8 @@ async def scan_intraday(now: datetime | None = None) -> dict:
     down = sum(1 for m in metrics.values() if m["chg"] < 0)
     market = {"nifty_change_pct": round(nifty_chg, 2), "nifty": _f(nifty.get("ltp")), "advancers": up, "decliners": down,
               "tone": "broad buying" if down and up / down >= 1.5 else "broad selling" if up and down / up >= 1.5 else "mixed"}
-    method = [f"Scanned {len(metrics)} of the {len(symbols)} most traded NSE stocks ({source}) on live exchange quotes",
+    method = [(f"Read all {whole:,} listed NSE stocks for breadth, sector strength and unusual volume, then " if whole else "")
+              + f"scanned {len(metrics)} liquid stocks ({source} plus today's whole-market movers) on live exchange quotes",
               "Ranked on strength versus the Nifty, volume versus normal for this time of day, position in today's range, "
               "VWAP and order-book imbalance",
               "Read 5-minute charts of the leaders for the opening range, VWAP and short-term trend, then set entries, "
@@ -327,7 +410,7 @@ async def scan_intraday(now: datetime | None = None) -> dict:
             if idea:
                 ideas.append(idea)
         ideas.sort(key=lambda i: -i["score"])
-        method[0] = f"Scanned {len(metrics)} of the {len(symbols)} most traded NSE stocks on the last session's closing quotes"
+        method[0] = f"Scanned {len(metrics)} liquid NSE stocks on the last session's closing quotes"
         method[2] = "Picked strong closes on heavy volume as watch-list setups for the next session"
         return {"mode": "next_session", "market": market, "method": method, "ideas": ideas[:10], "session": session}
     if minutes < 15:
@@ -654,10 +737,19 @@ async def _scan_cached(horizon: str, appetite: str) -> dict:
 async def advise(horizon: str, profile: Profile) -> dict:
     if horizon not in HORIZONS:
         raise ValueError(f"horizon must be one of {', '.join(HORIZONS)}")
-    raw = await _scan_cached(horizon, profile.appetite)
+    raw, state = await asyncio.gather(_scan_cached(horizon, profile.appetite), _bounded(market_state.snapshot(), 20))
     spec = HORIZONS[horizon]
     session = live_quotes.session()
-    ideas = [finish_idea(i, profile, horizon) for i in raw.get("ideas") or []]
+    base_risk = profile.risk_pct if profile.risk_pct is not None else (
+        spec["risk_pct"] * {"low": 0.6, "medium": 1.0, "high": 1.5}[profile.appetite] if spec["risk_pct"] else None)
+    ideas = []
+    for idea in apply_market(raw.get("ideas") or [], horizon, state):
+        mult = size_multiplier(state, idea.get("side", "long"))
+        sized = replace(profile, risk_pct=round(base_risk * mult, 3)) if base_risk is not None and mult != 1.0 else profile
+        done = finish_idea(idea, sized, horizon)
+        if mult != 1.0:
+            done["size_note"] = f"Risk per trade {'cut' if mult < 1 else 'kept'} to {mult:.0%} of normal for today's market"
+        ideas.append(done)
     ideas = [i for i in ideas if i.get("qty", 0) > 0 or horizon == "longterm"]
     if horizon == "longterm" and ideas:
         satellite = {"low": 0.3, "medium": 0.45, "high": 0.6}[profile.appetite]
@@ -672,22 +764,29 @@ async def advise(horizon: str, profile: Profile) -> dict:
         ideas = picks
     else:
         plan = None
-    budget_used = sum(i.get("capital") or 0 for i in ideas[: profile.max_positions])
-    risk_used = sum(i.get("risk_amount") or 0 for i in ideas[: profile.max_positions])
+    factor = float((((state or {}).get("regime") or {}).get("stance") or {}).get("max_positions_factor") or 1.0)
+    slots = max(1, min(profile.max_positions, round(profile.max_positions * factor)))
+    budget_used = sum(i.get("capital") or 0 for i in ideas[:slots])
+    risk_used = sum(i.get("risk_amount") or 0 for i in ideas[:slots])
     regime = None
-    if horizon != "intraday":
+    if horizon != "intraday" and not (state and (state.get("regime") or {}).get("score") is not None):
         rows, _ = await _universe_rows()
         regime = insight.market_regime(rows)
-    summary = _summary(horizon, raw, ideas, profile, regime)
+    summary = _summary(horizon, raw, ideas, replace(profile, max_positions=slots), regime)
+    market_view = state_summary(state, horizon)
+    regime_line = (market_view["headline"] if market_view and market_view.get("score") is not None
+                   else insight.regime_sentence(regime) if regime else None)
     return {
         "horizon": horizon, "label": spec["label"], "holding": spec["holding"], "session": session,
         "session_label": _session_label(session), "mode": raw.get("mode"), "generated_at": raw.get("generated_at"),
         "stale": raw.get("stale", False), "error": raw.get("error"), "market": raw.get("market"),
-        "regime": insight.regime_sentence(regime) if regime else None, "summary": summary,
+        "regime": regime_line, "summary": summary, "market_state": market_view,
         "method": raw.get("method") or [], "ideas": ideas, "plan": plan,
         "profile": {"capital": profile.capital, "risk_pct": profile.risk_pct, "appetite": profile.appetite, "max_positions": profile.max_positions},
-        "exposure": {"positions": min(len(ideas), profile.max_positions), "capital": round(budget_used, 2), "risk": round(risk_used, 2)},
-        "disclaimer": "Research ideas generated from market data and Tiberius's models, not personalised advice from a "
+        "exposure": {"positions": min(len(ideas), slots), "capital": round(budget_used, 2), "risk": round(risk_used, 2),
+                     "slots": slots, "slots_note": (f"Open at most {slots} of your {profile.max_positions} positions in this market"
+                                                    if slots < profile.max_positions else None)},
+        "disclaimer": "Research ideas generated from market data and tiberius's models, not personalised advice from a "
                       "SEBI-registered adviser. Markets can move against any setup; use the stops.",
     }
 
@@ -717,6 +816,13 @@ def markdown(result: dict) -> str:
     lines = [f"## {result['label']} ideas - {result['holding']}", result.get("summary") or ""]
     if result.get("regime"):
         lines.append(f"_{result['regime']}_")
+    mv = result.get("market_state") or {}
+    if mv.get("playbook"):
+        lines.append(f"**Playbook for this market:** {mv['playbook']}"
+                     + (f" Favour {', '.join(mv['favour'])}." if mv.get("favour") else "")
+                     + (f" Avoid {', '.join(mv['avoid'])}." if mv.get("avoid") else ""))
+    if (result.get("exposure") or {}).get("slots_note"):
+        lines.append(result["exposure"]["slots_note"] + ".")
     rows = []
     for i in result.get("ideas") or []:
         tgt = " / ".join(f"{t:,.2f}" for t in i.get("targets") or []) or "-"

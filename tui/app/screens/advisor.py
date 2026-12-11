@@ -20,7 +20,7 @@ _TOOL_LABELS = {
     "get_company_news": "news",
     "web_search": "web research",
     "search_news": "news research",
-    "tiberius_research": "Tiberius engine",
+    "tiberius_research": "tiberius engine",
     "market_knowledge": "knowledge base",
     "investment_calculator": "calculator",
 }
@@ -31,7 +31,7 @@ def footer_lines(payload: dict) -> str:
     steps = [s for s in payload.get("reasoning") or [] if isinstance(s, dict)]
     if steps:
         ms = payload.get("elapsed_ms")
-        lines.append(f"how Tiberius reasoned ({len(steps)} steps" + (f", {ms / 1000:.1f} s)" if isinstance(ms, (int, float)) else ")"))
+        lines.append(f"how tiberius reasoned ({len(steps)} steps" + (f", {ms / 1000:.1f} s)" if isinstance(ms, (int, float)) else ")"))
         for i, step in enumerate(steps[:12], 1):
             detail = str(step.get("detail", "")).replace("**", "")
             lines.append(f"  {i}. {step.get('title', '')}: {detail[:240]}")
@@ -81,7 +81,7 @@ class AdvisorScreen(ModalScreen[None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="advisor-window"):
-            yield Static("TIBERIUS AI" + (" · QUICK ANSWERS" if self.mode == "instant" else "")
+            yield Static("tiberius AI" + (" · quick answers" if self.mode == "instant" else "")
                          + (" · profile on" if self.profile else ""), id="advisor-title")
             yield VerticalScroll(id="advisor-log")
             yield Static("Enter: ask · Ctrl+B: briefing · Esc: back · Ctrl+L: new chat · research, not SEBI-registered advice",

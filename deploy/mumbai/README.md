@@ -1,4 +1,4 @@
-# Run Tiberius in Mumbai, for free, with live exchange ticks
+# Run tiberius in Mumbai, for free, with live exchange ticks
 
 This puts the whole stack (website, API, live feed) on one always-free
 server in Oracle Cloud's **Mumbai** region, close to NSE and BSE, with
@@ -76,7 +76,7 @@ git pull && docker compose -f compose.yaml -f deploy/mumbai/compose.mumbai.yaml 
 ## Notes
 - **Why a server, not serverless:** the live feed is a WebSocket that
   stays open all day. Serverless platforms (including the backend's Vercel
-  config) stop between requests. There, Tiberius falls back to Yahoo
+  config) stop between requests. There, tiberius falls back to Yahoo
   polling: NSE real-time, BSE about 15 minutes delayed.
 - **Keeping the website on Vercel:** `web/vercel.json` pins it to
   Vercel's Mumbai region (`bom1`). Point `MARKET_TERMINAL_API_BASE_URL`

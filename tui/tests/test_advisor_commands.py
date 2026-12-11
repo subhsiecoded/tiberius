@@ -32,5 +32,5 @@ def test_footer_shows_the_reasoning_steps():
         {"title": "Understood the question", "detail": "You want **stock picks**."},
         {"title": "Filtered for quality", "detail": "105 of 120 pass."}]})
     lines = text.splitlines()
-    assert lines[0] == "how Tiberius reasoned (2 steps, 6.4 s)"
+    assert lines[0] == "how tiberius reasoned (2 steps, 6.4 s)"
     assert lines[1] == "  1. Understood the question: You want stock picks."

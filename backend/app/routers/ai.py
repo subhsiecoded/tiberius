@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.config import get_settings
 from app.rate_limit import limiter
 from app.services import ai_runtime, branding, llm_advisor
-from app.services.advisor import briefing, engine, horizons, progress
+from app.services.advisor import briefing, engine, horizons, market_state, progress
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 logger = logging.getLogger("tiberius.ai")
@@ -43,7 +43,7 @@ async def ai_suggest(
 async def ai_status(request: Request) -> dict:
     return {
         **(await ai_runtime.status()),
-        "advisor": {"name": "Tiberius AI", "language_model": {**llm_advisor.describe_model(),
+        "advisor": {"name": "tiberius AI", "language_model": {**llm_advisor.describe_model(),
                                                               "available": llm_advisor.available()}},
     }
 
@@ -151,7 +151,7 @@ async def stream_answer(request: Request, body: AskRequest) -> AsyncIterator[str
             queue.put_nowait(("error", {"detail": branding.scrub(str(exc.detail)), "status": exc.status_code}))
         except Exception as exc:
             logger.error(json.dumps({"event": "stream_failed", "error": type(exc).__name__}))
-            queue.put_nowait(("error", {"detail": "Tiberius AI hit an unexpected error - please try again.", "status": 500}))
+            queue.put_nowait(("error", {"detail": "tiberius AI hit an unexpected error - please try again.", "status": 500}))
         finally:
             progress.reset(token)
             queue.put_nowait(None)
@@ -203,3 +203,13 @@ async def advisor_ideas(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return branding.scrub_deep(result)
+
+
+@router.get("/market-state")
+@limiter.limit("60/minute")
+async def ai_market_state(request: Request) -> dict:
+    try:
+        state = await market_state.snapshot()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Live market data is unavailable right now. Try again in a minute.") from exc
+    return branding.scrub_deep(market_state.public(state))

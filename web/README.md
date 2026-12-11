@@ -1,4 +1,4 @@
-# Tiberius Web (JavaScript)
+# tiberius Web (JavaScript)
 
 A browser-native Next.js implementation of the Python Textual terminal. This
 app is written in **JavaScript and JSX only**—there are no TypeScript source

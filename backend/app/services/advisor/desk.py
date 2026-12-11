@@ -74,7 +74,9 @@ async def pulse(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, li
     if q.sectors:
         from app.services.advisor.universes import SECTORS
         focus = SECTORS.get(q.sectors[0], {}).get("label")
-    data = await bounded(rd.market_pulse(focus), 20, "market_pulse", trace)
+    from app.services.advisor import market_state
+    data, state = await asyncio.gather(bounded(rd.market_pulse(focus), 20, "market_pulse", trace),
+                                       bounded(market_state.snapshot(), 25, "market_state", trace))
     if not data:
         return ("I couldn't read the market right now (the quote feed didn't answer in time). Try again in a minute, or "
                 "ask for *today's briefing*."), ["Today's briefing", "Top gainers today"]
@@ -102,6 +104,10 @@ async def pulse(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, li
         lead = (f"The **Nifty is {word} {abs(direction):.2f}%** ({num(n.get('ltp'))}), the Sensex {pct(s.get('change_pct'), 2)} and "
                 f"Bank Nifty {pct(bn.get('change_pct'), 2)}." + (f" Breadth says **{br['tone']}**." if br.get("tone") else ""))
     parts = [f"## What's moving the market\n{lead}"]
+    if state and (state.get("regime") or {}).get("score") is not None:
+        rs.add("Read the whole market", f"Scored the market {state['regime']['score']:+d}/100 ({state['regime']['label']}) from "
+               f"{(state.get('coverage') or {}).get('stocks', 0):,} NSE stocks, options positioning, flows and global cues.")
+        parts += state_sections(state)
     why = []
     if drivers:
         why += [f"- {d[:1].upper()}{d[1:]}." for d in drivers]
@@ -125,6 +131,39 @@ async def pulse(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str, li
         parts.append(f"_Session: {session['label']}._")
     follow = ["Top gainers today", "Which sector looks strongest for the long run?", "Nifty option chain - where are the big positions?"]
     return "\n\n".join(parts), follow
+
+
+def market_state_split(state: dict):
+    from app.services.advisor.market_state import split_industries
+    return split_industries(state, 3)
+
+
+def state_sections(state: dict) -> list[str]:
+    r = state.get("regime") or {}
+    out = [f"## Market regime: {r.get('label')} ({r.get('score'):+d}/100)\n"
+           + table(["Signal", "Read", "Score"], [[c["label"], c["note"], f"{c['score']:+d}"] for c in r.get("components") or []])]
+    b = state.get("breadth") or {}
+    lines = []
+    if b.get("total"):
+        lines.append(f"- **Whole market:** {b['advancers']:,} up, {b['decliners']:,} down of {b['total']:,} stocks; "
+                     f"{b.get('pct_above_200dma')}% above the 200-day average; {b.get('new_52w_highs')} at 52-week highs, "
+                     f"{b.get('new_52w_lows')} at lows.")
+    if state.get("segments"):
+        lines.append("- **By size:** " + "; ".join(f"{x['label']} {pct(x['median_change_pct'], 2)}" for x in state["segments"]))
+    lead, lag = market_state_split(state)
+    if lead:
+        lines.append("- **Strongest industries:** " + ", ".join(f"{g['industry']} {pct(g['median_change_pct'], 2)}" for g in lead))
+        lines.append("- **Weakest industries:** " + ", ".join(f"{g['industry']} {pct(g['median_change_pct'], 2)}" for g in lag))
+    shock = ((state.get("leaders") or {}).get("volume_shockers") or [])[:4]
+    if shock:
+        lines.append("- **Unusual volume:** " + ", ".join(f"{x['name']} {pct(x['change_pct'], 2)} ({x['relative_volume']:.1f}x)" for x in shock
+                                                          if x.get("relative_volume")))
+    if lines:
+        out.append("\n".join(lines))
+    pb = state.get("playbook") or {}
+    if pb:
+        out.append("## Playbook right now\n" + "\n".join(f"- **{t}:** {pb[k]}" for k, t in (("intraday", "Intraday"), ("swing", "Swing"), ("longterm", "Long term")) if pb.get(k)))
+    return out
 
 
 def underlying_from(q: nlu.Query) -> str:

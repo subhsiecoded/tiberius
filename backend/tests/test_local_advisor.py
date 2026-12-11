@@ -137,7 +137,7 @@ def test_analyze_compare_movers_learn_and_help(market):
     assert "Side by side" in ask("TCS vs Infosys")["answer"]
     assert "Top losers" in ask("top IT losers today")["answer"]
     assert "Systematic Investment Plan" in ask("what is SIP?")["answer"]
-    assert "Tiberius AI" in ask("tell me a joke")["answer"]
+    assert "tiberius AI" in ask("tell me a joke")["answer"]
     assert ask("thanks")["answer"].startswith("You're welcome")
 
 

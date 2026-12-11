@@ -110,10 +110,10 @@ async def market_snapshot() -> dict:
 async def build_briefing(profile: dict | None = None) -> str:
     data = await market_snapshot()
     generated = datetime.fromtimestamp(data["generated_at"], tz=timezone.utc).strftime("%d %b %Y, %H:%M UTC")
-    parts = [f"# Tiberius daily briefing\n_Prepared {generated} · refreshes every 30 minutes._"]
+    parts = [f"# tiberius daily briefing\n_Prepared {generated} · refreshes every 30 minutes._"]
     breadth = data.get("breadth")
     parts.append(f"## Market tone: **{data['tone'].upper()}**\n{data['tone_text']}"
-                 + (f"\n\nBreadth across Tiberius's sector baskets: **{breadth:.0%} of stocks up**." if breadth is not None else ""))
+                 + (f"\n\nBreadth across tiberius's sector baskets: **{breadth:.0%} of stocks up**." if breadth is not None else ""))
     if data["dashboard"]:
         parts.append("## Dashboard\n" + engine._table(["Market", "Level", "Today"], data["dashboard"]))
     if data["sectors"]:

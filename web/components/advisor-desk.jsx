@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import MarketNow from "./market-now";
 
 const HORIZONS = [
     ["intraday", "Intraday", "Today, out by 15:15"],
@@ -80,13 +81,34 @@ function Confidence({ value }) {
     return <span className="desk-confidence" title={`${v}% confidence`}><i><s style={{ width: `${v}%` }}/></i><b>{v}%</b></span>;
 }
 
-function IdeaRow({ idea, index, open, onToggle, onChart, onAsk, onWatch, longterm }) {
+export function trackIdea(idea, quote) {
+    const ltp = Number(quote?.ltp);
+    if (!Number.isFinite(ltp) || ltp <= 0 || idea.stop == null || !Number.isFinite(Number(idea.entry))) return null;
+    const short = idea.side === "short";
+    const dir = short ? -1 : 1;
+    const entry = Number(idea.entry);
+    const stop = Number(idea.stop);
+    const [t1, t2] = (idea.targets || []).map(Number);
+    const beyond = (level) => Number.isFinite(level) && dir * (ltp - level) >= 0;
+    const pnlPct = (100 * dir * (ltp - entry)) / entry;
+    if (dir * (ltp - stop) <= 0) return { key: "stopped", label: "Stop hit", ltp, pnlPct };
+    if (beyond(t2)) return { key: "target", label: "Target 2 hit", ltp, pnlPct };
+    if (beyond(t1)) return { key: "target", label: "Target 1 hit", ltp, pnlPct };
+    if (beyond(entry)) return { key: "active", label: "Triggered", ltp, pnlPct };
+    const away = Math.abs((100 * (entry - ltp)) / ltp);
+    return { key: "waiting", label: `${away.toFixed(2)}% to entry`, ltp, pnlPct: null };
+}
+
+function IdeaRow({ idea, index, open, onToggle, onChart, onAsk, onWatch, longterm, quote }) {
     const short = idea.side === "short";
     const targets = (idea.targets || []).map(price).join(" / ") || "-";
+    const track = longterm ? null : trackIdea(idea, quote);
+    const liveChange = Number(quote?.change_pct);
     return <li className={`desk-idea ${open ? "open" : ""}`}>
       <button type="button" className="desk-idea-main" aria-expanded={open} onClick={onToggle}>
         <span className="desk-rank">{index + 1}</span>
-        <span className="desk-stock"><b>{idea.name}</b><small>{idea.symbol?.replace(/\.NS$/, "")}{idea.change_pct != null ? ` · ${idea.change_pct >= 0 ? "+" : ""}${Number(idea.change_pct).toFixed(2)}% today` : ""}</small></span>
+        <span className="desk-stock"><b>{idea.name}</b><small>{idea.symbol?.replace(/\.NS$/, "")}{quote?.ltp ? ` · ${price(quote.ltp)}` : ""}{Number.isFinite(liveChange) ? ` ${liveChange >= 0 ? "+" : ""}${liveChange.toFixed(2)}%` : idea.change_pct != null ? ` · ${idea.change_pct >= 0 ? "+" : ""}${Number(idea.change_pct).toFixed(2)}% today` : ""}</small>
+          {track && <em className={`desk-track ${track.key}`}>{track.label}{track.pnlPct != null ? ` ${track.pnlPct >= 0 ? "+" : ""}${track.pnlPct.toFixed(2)}%` : ""}</em>}</span>
         <span className="desk-setup"><em className={short ? "negative" : "positive"}>{short ? "Sell" : "Buy"}</em> {idea.setup}</span>
         <span className="desk-num" data-label="Entry">{price(idea.entry)}</span>
         <span className="desk-num" data-label="Stop">{idea.stop != null ? price(idea.stop) : "-"}</span>
@@ -97,6 +119,7 @@ function IdeaRow({ idea, index, open, onToggle, onChart, onAsk, onWatch, longter
         <span className="desk-num" data-label="Confidence"><Confidence value={idea.confidence}/></span>
       </button>
       {open && <div className="desk-detail">
+        {(idea.industry || idea.size_note) && <p className="desk-meta">{idea.industry ? `Industry: ${idea.industry}` : ""}{idea.industry && idea.size_note ? " · " : ""}{idea.size_note || ""}</p>}
         <p className="desk-entry">{idea.entry_note}{idea.stop != null ? `; stop ${price(idea.stop)}` : ""}{idea.time_exit ? `; time limit ${idea.time_exit}` : ""}.
           {idea.risk_amount ? ` At ${idea.qty} shares you risk ${inr(idea.risk_amount)} if the stop is hit.` : ""}</p>
         <div className="desk-columns">
@@ -106,13 +129,13 @@ function IdeaRow({ idea, index, open, onToggle, onChart, onAsk, onWatch, longter
         <div className="desk-actions">
           <button type="button" onClick={onChart}>Open chart</button>
           <button type="button" onClick={onWatch}>Add to watchlist</button>
-          <button type="button" onClick={onAsk}>Ask Tiberius AI about it</button>
+          <button type="button" onClick={onAsk}>Ask tiberius AI about it</button>
         </div>
       </div>}
     </li>;
 }
 
-export default function AdvisorDesk({ load, profile, onProfile, onOpenChart, onAsk, onWatch }) {
+export default function AdvisorDesk({ load, profile, onProfile, onOpenChart, onAsk, onWatch, quotes = {}, onTrack }) {
     const [horizon, setHorizon] = useState(readHorizon);
     const [results, setResults] = useState({});
     const [loading, setLoading] = useState(false);
@@ -157,6 +180,14 @@ export default function AdvisorDesk({ load, profile, onProfile, onOpenChart, onA
         return () => window.clearInterval(id);
     }, [horizon, refresh]);
 
+    const trackKey = (data?.ideas || []).map((i) => i.symbol).join(",");
+    useEffect(() => {
+        if (!onTrack) return;
+        const id = window.setTimeout(() => onTrack(trackKey ? trackKey.split(",") : []), 0);
+        return () => window.clearTimeout(id);
+    }, [trackKey, onTrack]);
+    useEffect(() => () => onTrack?.([]), [onTrack]);
+
     const updated = data?.generated_at ? new Date(data.generated_at * 1000).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) : null;
     const market = data?.market;
     const longterm = horizon === "longterm";
@@ -166,7 +197,7 @@ export default function AdvisorDesk({ load, profile, onProfile, onOpenChart, onA
       <header className={editing ? "desk-head editing" : "desk-head"}>
         <div>
           <h2>Your advisor</h2>
-          <p>Scans the NSE for what to do now, by how long you want to hold - sized for your capital and risk.</p>
+          <p>Reads the whole Indian market live and turns it into what to do now, by how long you want to hold - sized for your capital, your risk and today&apos;s conditions.</p>
           <button type="button" className="desk-profile-toggle" aria-expanded={editing} onClick={() => setEditing(!editing)}>
             {inr(settings.capital)} · {settings.appetite} risk · {settings.maxPositions} positions <u>{editing ? "Done" : "Edit"}</u>
           </button>
@@ -179,10 +210,12 @@ export default function AdvisorDesk({ load, profile, onProfile, onOpenChart, onA
           <b>{label}</b><small>{hint}</small></button>)}
       </nav>
 
+      <MarketNow load={load} horizon={horizon} onPick={onOpenChart}/>
+
       <div className="desk-context">
         <span>{data?.session_label || "-"}</span>
-        {market?.nifty_change_pct != null && <span>Nifty <b className={market.nifty_change_pct >= 0 ? "positive" : "negative"}>{market.nifty_change_pct >= 0 ? "+" : ""}{Number(market.nifty_change_pct).toFixed(2)}%</b></span>}
-        {market?.advancers != null && <span>{market.advancers} up · {market.decliners} down</span>}
+        {!data?.market_state && market?.nifty_change_pct != null && <span>Nifty <b className={market.nifty_change_pct >= 0 ? "positive" : "negative"}>{market.nifty_change_pct >= 0 ? "+" : ""}{Number(market.nifty_change_pct).toFixed(2)}%</b></span>}
+        {!data?.market_state && market?.advancers != null && <span>{market.advancers} up · {market.decliners} down</span>}
         {updated && <span>Scanned {updated} IST{data?.stale ? " (last good scan)" : ""}</span>}
         <button type="button" className="link-button" onClick={() => void refresh(horizon)} disabled={loading}>{loading ? "Scanning…" : "Rescan"}</button>
       </div>
@@ -202,7 +235,7 @@ export default function AdvisorDesk({ load, profile, onProfile, onOpenChart, onA
         </div>
         <ol className="desk-list">
           {ideas.map((idea, index) => <IdeaRow key={`${idea.symbol}-${idea.side}`} idea={idea} index={index} longterm={longterm}
-            open={openRow === idea.symbol} onToggle={() => setOpenRow(openRow === idea.symbol ? null : idea.symbol)}
+            quote={quotes[idea.symbol]} open={openRow === idea.symbol} onToggle={() => setOpenRow(openRow === idea.symbol ? null : idea.symbol)}
             onChart={() => onOpenChart(idea.symbol)} onWatch={() => onWatch(idea.symbol)}
             onAsk={() => onAsk(`Should I ${idea.side === "short" ? "short" : "buy"} ${idea.name}? It's a ${idea.setup.toLowerCase()} on the ${horizon} scan - entry ${price(idea.entry)}${idea.stop != null ? `, stop ${price(idea.stop)}` : ""}.`)}/>)}
         </ol>
@@ -210,7 +243,7 @@ export default function AdvisorDesk({ load, profile, onProfile, onOpenChart, onA
       {!loading && data && !ideas.length && !error && <div className="desk-empty"><p>{data.summary || "No setups right now."}</p></div>}
 
       {data?.plan && <p className="desk-plan">{data.plan.note}</p>}
-      {data?.exposure && ideas.length > 0 && !longterm && <p className="desk-exposure">Taking the top {data.exposure.positions} uses {inr(data.exposure.capital)} of your {inr(settings.capital)} and risks {inr(data.exposure.risk)} in total if every stop is hit.</p>}
+      {data?.exposure && ideas.length > 0 && !longterm && <p className="desk-exposure">Taking the top {data.exposure.positions} uses {inr(data.exposure.capital)} of your {inr(settings.capital)} and risks {inr(data.exposure.risk)} in total if every stop is hit.{data.exposure.slots_note ? ` ${data.exposure.slots_note}.` : ""}</p>}
 
       {data?.method?.length > 0 && <details className="desk-method"><summary>How this scan works</summary><ul>{data.method.map((m) => <li key={m}>{m}</li>)}</ul></details>}
       <p className="desk-disclaimer">{data?.disclaimer || "Research ideas, not personalised advice from a SEBI-registered adviser. Use the stops."}</p>

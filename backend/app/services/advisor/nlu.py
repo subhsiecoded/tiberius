@@ -392,7 +392,7 @@ def parse(text: str) -> Query:
         return q
 
     if _META.search(low) and not companies and not stock_noun and not money:
-        return decide("help", "a greeting or a question about Tiberius itself")
+        return decide("help", "a greeting or a question about tiberius itself")
     fund_category = re.search(r"large ?cap|blue ?chip|flexi ?cap|mid ?cap|small ?cap|multi ?cap|elss|tax saver|value|focused|contra|hybrid|"
                               r"balanced advantage|liquid|gilt|index", low)
     fund_ask = bool((_FUND_WORD.search(low) and (_FUND_HOUSE.search(low) or _FUND_ASK.search(low)))

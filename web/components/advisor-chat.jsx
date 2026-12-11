@@ -168,7 +168,7 @@ function Reasoning({ steps, elapsedMs }) {
     if (!Array.isArray(steps) || !steps.length) return null;
     const seconds = elapsedMs >= 100 ? ` in ${(elapsedMs / 1000).toFixed(1)} s` : "";
     return <details className="chat-reasoning">
-      <summary>How Tiberius reasoned <span>{steps.length} steps{seconds}</span></summary>
+      <summary>How tiberius reasoned <span>{steps.length} steps{seconds}</span></summary>
       <ol>{steps.map((step, index) => <li key={`${index}-${step.title}`}><b>{String(step.title || "")}</b><span>{renderInline(String(step.detail || ""), `r${index}`)}</span></li>)}</ol>
     </details>;
 }
@@ -212,8 +212,8 @@ export default function AdvisorChat({ turns, busy, onAsk, onBriefing, onClear, o
     const lastAssistant = [...turns].reverse().find((turn) => turn.role === "assistant" && !turn.error && !turn.pending);
 
     return <div className="overlay-backdrop chat-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="chat-window" aria-label="Tiberius AI">
-        <div className="overlay-title"><b>Tiberius AI</b><span className="chat-title-actions">
+      <section className="chat-window" aria-label="tiberius AI">
+        <div className="overlay-title"><b>tiberius AI</b><span className="chat-title-actions">
           <button type="button" className={view === "chat" ? "active" : ""} onClick={() => setView("chat")}>Chat</button>
           <button type="button" onClick={() => { setView("chat"); onBriefing(); }} disabled={busy}>Briefing</button>
           <button type="button" className={view === "profile" ? "active" : ""} onClick={() => setView("profile")}>Profile{hasProfile ? " ✓" : ""}</button>
@@ -222,12 +222,12 @@ export default function AdvisorChat({ turns, busy, onAsk, onBriefing, onClear, o
         {view === "profile" ? <ProfilePanel profile={profile} onSave={(value) => { onProfile(value); }}/> : <>
         <div className="chat-scroll" ref={scroller}>
           {!turns.length && <div className="chat-empty">
-            <p>Ask anything about markets, investing or money, in your own words. Tiberius AI works out what you mean, pulls the data it needs - live prices, five years of history, fundamentals, option chains, mutual-fund NAVs, the news - runs its market-trained model and shows you how it reached every answer.</p>
+            <p>Ask anything about markets, investing or money, in your own words. tiberius AI works out what you mean, pulls the data it needs - live prices, five years of history, fundamentals, option chains, mutual-fund NAVs, the news - runs its market-trained model and shows you how it reached every answer.</p>
             <p className="chat-hint">Stocks and sectors · today&apos;s moves and why · options positioning · mutual funds · your portfolio · chart levels · global markets, gold, currencies and crypto · IPOs, holidays, tax and the basics.</p>
             {!hasProfile && <p className="chat-hint">Tip: fill in <button type="button" className="link-button" onClick={() => setView("profile")}>your profile</button> once and every answer is sized in rupees for you.</p>}
           </div>}
           {turns.map((turn, index) => <article key={turn.id || index} className={`chat-turn ${turn.role}${turn.error ? " error" : ""}${turn.pending ? " pending" : ""}`}>
-            <div className="chat-role">{turn.role === "user" ? "You" : "Tiberius AI"}</div>
+            <div className="chat-role">{turn.role === "user" ? "You" : "tiberius AI"}</div>
             {turn.role === "assistant" && !turn.pending && <Reasoning steps={turn.reasoning} elapsedMs={turn.elapsedMs}/>}
             {turn.role === "user" ? <p className="chat-user-text">{turn.content}</p> : turn.pending ? <Progress steps={turn.progress || []}/> : <Markdown text={turn.content}/>}
             {turn.role === "assistant" && !turn.pending && !turn.error && !turn.stopped && <div className="chat-actions">
@@ -241,7 +241,7 @@ export default function AdvisorChat({ turns, busy, onAsk, onBriefing, onClear, o
         </div>
         <div className="chat-presets">{PRESETS.map((preset) => <button type="button" key={preset} disabled={busy} onClick={() => onAsk(preset)}>{preset}</button>)}</div>
         <form className="chat-input" onSubmit={submit}>
-          <textarea ref={input} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} maxLength={4000} rows={2} placeholder="Ask anything, e.g. what should I buy based on the last 1 year? I have ₹2 lakh, moderate risk" aria-label="Ask Tiberius AI"/>
+          <textarea ref={input} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} maxLength={4000} rows={2} placeholder="Ask anything, e.g. what should I buy based on the last 1 year? I have ₹2 lakh, moderate risk" aria-label="Ask tiberius AI"/>
           {busy ? <button type="button" className="chat-stop" onClick={onStop}>Stop</button>
                 : <button type="submit" disabled={!draft.trim()}>Ask</button>}
         </form>

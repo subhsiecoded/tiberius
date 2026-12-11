@@ -37,7 +37,7 @@ HELP_TEXT = (
 
 class TiberiusApp(App):
     CSS_PATH = "terminal.tcss"
-    TITLE = "TIBERIUS"
+    TITLE = "tiberius"
 
     BINDINGS = [
         Binding("slash", "focus_command", "Command", show=True),
@@ -395,7 +395,7 @@ class TiberiusApp(App):
                 bar.set_feedback(f"[ipo] {exc}")
                 return
             self._main_widget(SidePanel).show_ipos(payload)
-            bar.set_feedback("open and upcoming IPOs - ask Tiberius AI about any of them")
+            bar.set_feedback("open and upcoming IPOs - ask tiberius AI about any of them")
 
         elif verb in ("interval", "int"):
             valid = {"1m", "5m", "15m", "1h", "1d", "1w"}
@@ -411,15 +411,15 @@ class TiberiusApp(App):
 
         elif verb in ("ask", "chat"):
             self._open_advisor(" ".join(args) or None)
-            bar.set_feedback("Tiberius AI open - Esc returns to the terminal")
+            bar.set_feedback("tiberius AI open - Esc returns to the terminal")
 
         elif verb in ("research", "deep"):
             self._open_advisor(" ".join(args) or None)
-            bar.set_feedback("Tiberius AI - Esc returns to the terminal")
+            bar.set_feedback("tiberius AI - Esc returns to the terminal")
 
         elif verb == "instant":
             self._open_advisor(" ".join(args) or None, mode="instant")
-            bar.set_feedback("Tiberius AI instant mode")
+            bar.set_feedback("tiberius AI instant mode")
 
         elif verb == "briefing":
             self._open_advisor(briefing=True)

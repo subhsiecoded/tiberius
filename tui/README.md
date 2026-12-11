@@ -1,6 +1,6 @@
-# Tiberius - TUI
+# tiberius - TUI
 
-A real terminal application (not a website) for Tiberius
+A real terminal application (not a website) for tiberius
 backend: green-phosphor, keyboard-and-command-line driven, live ticks
 streaming straight into your terminal emulator.
 
@@ -122,10 +122,10 @@ The full-market scanner uses the NSE-published equity list for instrument covera
 The scanner is intentionally separate from the existing `movers` command, existing stock selection/chart flow, watchlist JSON storage, and live tick subscription logic. No existing command was removed.
 
 
-## Tiberius AI
+## tiberius AI
 
 `ask <question>` (or simply typing a question) opens a full-screen chat with
-Tiberius AI. Every answer lists *how Tiberius reasoned*: how it read the
+tiberius AI. Every answer lists *how tiberius reasoned*: how it read the
 question, what it scanned and filtered, how it weighted the evidence and why
 it concluded what it did. `instant <question>` skips the language-model
 write-up for the quickest reply. `briefing` shows today's pre-planned

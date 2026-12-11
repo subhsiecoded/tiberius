@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 export default function ErrorPage({ error, reset }) {
   useEffect(() => {
-    console.error("Tiberius route error", error);
+    console.error("tiberius route error", error);
   }, [error]);
 
   return (
@@ -12,7 +12,7 @@ export default function ErrorPage({ error, reset }) {
       <section className="error-window">
         <div className="error-window-bar">
           <span className="error-lights"><i /><i /><i /></span>
-          <span>Tiberius</span>
+          <span>tiberius</span>
           <span className="error-bar-code">ERR / 500</span>
         </div>
         <div className="error-window-body">
@@ -28,7 +28,7 @@ export default function ErrorPage({ error, reset }) {
               <code>{error.digest}</code>
             </div>
           ) : null}
-          <button type="button" onClick={() => reset()}>Reload Tiberius <span aria-hidden="true">↻</span></button>
+          <button type="button" onClick={() => reset()}>Reload tiberius <span aria-hidden="true">↻</span></button>
           <p className="error-foot">Market data keeps updating once the view reloads.</p>
         </div>
       </section>
