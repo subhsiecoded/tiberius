@@ -1,55 +1,84 @@
-import { NextResponse } from "next/server";
-import { createSessionCookieValue, isSameOriginRequest, isStrongSecret, sessionCookie, verifyAccessPassword } from "@/lib/auth";
-import { clientKey, lockedFor, recordFailure, recordSuccess } from "@/lib/login-throttle";
+import { after, NextResponse } from "next/server";
+import { createSessionCookieValue, isSameOriginRequest, isStrongSecret, requestContext, sessionCookie } from "@/lib/auth";
+import { verifyAccessCode } from "@/lib/access-code";
+import { totpEnabled, verifyTotp } from "@/lib/totp";
+import { mailReady, sendLockoutAlert, sendSignInAlert } from "@/lib/mailer";
+import { clientKey, lockedFor, recordFailure, recordSuccess, shouldSendAlert } from "@/lib/login-throttle";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_BODY_BYTES = 2048;
 const NO_STORE = { "Cache-Control": "no-store" };
+const usedTotp = new Map();
 
-function audit(event, key) {
-    console.info(JSON.stringify({ event, client: key, ts: new Date().toISOString() }));
+function audit(event, key, extra = {}) {
+    console.info(JSON.stringify({ event, client: key, ts: new Date().toISOString(), ...extra }));
+}
+
+function refuse(detail, status, headers = {}) {
+    return NextResponse.json({ detail }, { status, headers: { ...NO_STORE, ...headers } });
+}
+
+function totpReplayed(counter) {
+    const now = Date.now();
+    for (const [c, at] of usedTotp)
+        if (now - at > 5 * 60_000)
+            usedTotp.delete(c);
+    if (usedTotp.has(counter))
+        return true;
+    usedTotp.set(counter, now);
+    return false;
 }
 
 export async function POST(request) {
     if (!isSameOriginRequest(request))
-        return NextResponse.json({ detail: "Cross-site request refused." }, { status: 403, headers: NO_STORE });
-
-    const configuredPassword = process.env.TERMINAL_ACCESS_PASSWORD;
-    if (!isStrongSecret(configuredPassword, 16) || !isStrongSecret(process.env.TERMINAL_SESSION_SECRET)) {
-        return NextResponse.json({ detail: "Set a unique website password (16+ characters) and a random session secret (32+ characters) on the server." }, { status: 503, headers: NO_STORE });
-    }
+        return refuse("Cross-site request refused.", 403);
+    if (!isStrongSecret(process.env.TERMINAL_SESSION_SECRET))
+        return refuse("The server needs a random session secret (32+ characters) before anyone can sign in.", 503);
+    if (!mailReady())
+        return refuse("Access-code email isn't set up on the server yet (SMTP_APP_PASSWORD is missing).", 503);
 
     const key = clientKey(request);
     const wait = lockedFor(key);
     if (wait > 0) {
         audit("login_throttled", key);
         const seconds = Math.ceil(wait / 1000);
-        return NextResponse.json({ detail: `Too many attempts. Try again in ${seconds}s.` }, { status: 429, headers: { ...NO_STORE, "Retry-After": String(seconds) } });
+        return refuse(`Too many attempts. Try again in ${seconds}s.`, 429, { "Retry-After": String(seconds) });
     }
 
-    let suppliedPassword = "";
+    let body;
     try {
         const raw = await request.text();
         if (raw.length > MAX_BODY_BYTES)
-            return NextResponse.json({ detail: "Request too large." }, { status: 413, headers: NO_STORE });
-        const body = JSON.parse(raw);
-        suppliedPassword = typeof body?.password === "string" ? body.password : "";
+            return refuse("Request too large.", 413);
+        body = JSON.parse(raw);
     }
     catch {
-        return NextResponse.json({ detail: "Invalid request." }, { status: 400, headers: NO_STORE });
+        return refuse("Invalid request.", 400);
     }
+    const code = typeof body?.code === "string" ? body.code : "";
+    const otp = typeof body?.otp === "string" ? body.otp : "";
+    const needTotp = totpEnabled();
 
-    if (!verifyAccessPassword(suppliedPassword)) {
-        recordFailure(key);
-        audit("login_failed", key);
-        return NextResponse.json({ detail: "Incorrect access password." }, { status: 401, headers: NO_STORE });
+    const codeCheck = verifyAccessCode(code);
+    const otpCheck = needTotp ? verifyTotp(otp) : { ok: true };
+    if (!codeCheck.ok || !otpCheck.ok || (needTotp && totpReplayed(otpCheck.counter))) {
+        const { failures, justLocked } = recordFailure(key);
+        audit("login_failed", key, { code_ok: codeCheck.ok, otp_ok: otpCheck.ok });
+        if (justLocked && shouldSendAlert()) {
+            const ctx = requestContext(request);
+            after(() => sendLockoutAlert({ ...ctx, failures }).catch((err) => audit("alert_failed", key, { reason: err.message })));
+        }
+        const detail = needTotp ? "That access code or authenticator code is wrong or has expired." : "That access code is wrong or has expired. Check the latest email.";
+        return refuse(detail, 401);
     }
 
     recordSuccess(key);
-    audit("login_ok", key);
+    const ctx = requestContext(request);
+    audit("login_ok", key, { window: codeCheck.window, mfa: needTotp });
+    after(() => sendSignInAlert(ctx).catch((err) => audit("alert_failed", key, { reason: err.message })));
     const response = NextResponse.json({ ok: true }, { headers: NO_STORE });
-    response.cookies.set(sessionCookie(createSessionCookieValue()));
+    response.cookies.set(sessionCookie(createSessionCookieValue(ctx.agent)));
     return response;
 }

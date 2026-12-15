@@ -54,6 +54,43 @@ export function recordFailure(key) {
     prune(now);
     if (globalFailures.length > GLOBAL_MAX_FAILURES)
         globalLockedUntil = now + GLOBAL_WINDOW_MS;
+    return { failures: entry.failures, justLocked: entry.failures === FREE_ATTEMPTS || globalFailures.length === GLOBAL_MAX_FAILURES + 1 };
+}
+
+const ALERT_GAP_MS = 15 * 60_000;
+let lastAlertAt = 0;
+
+export function shouldSendAlert(now = Date.now()) {
+    if (now - lastAlertAt < ALERT_GAP_MS)
+        return false;
+    lastAlertAt = now;
+    return true;
+}
+
+const CODE_REQUEST_LIMIT = 3;
+const CODE_REQUEST_WINDOW_MS = 15 * 60_000;
+const CODE_REQUEST_GLOBAL_LIMIT = 8;
+const CODE_REQUEST_GLOBAL_WINDOW_MS = 60 * 60_000;
+const codeRequests = new Map();
+let globalCodeRequests = [];
+
+export function codeRequestWait(key, now = Date.now()) {
+    globalCodeRequests = globalCodeRequests.filter((ts) => now - ts < CODE_REQUEST_GLOBAL_WINDOW_MS);
+    const mine = (codeRequests.get(key) || []).filter((ts) => now - ts < CODE_REQUEST_WINDOW_MS);
+    codeRequests.set(key, mine);
+    if (codeRequests.size > MAX_TRACKED_CLIENTS)
+        codeRequests.clear();
+    const waits = [0];
+    if (mine.length >= CODE_REQUEST_LIMIT)
+        waits.push(mine[0] + CODE_REQUEST_WINDOW_MS - now);
+    if (globalCodeRequests.length >= CODE_REQUEST_GLOBAL_LIMIT)
+        waits.push(globalCodeRequests[0] + CODE_REQUEST_GLOBAL_WINDOW_MS - now);
+    return Math.max(...waits);
+}
+
+export function recordCodeRequest(key, now = Date.now()) {
+    codeRequests.set(key, [...(codeRequests.get(key) || []), now]);
+    globalCodeRequests.push(now);
 }
 
 export function recordSuccess(key) {

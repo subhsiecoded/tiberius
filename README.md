@@ -192,8 +192,8 @@ Defence in depth across both tiers:
 
 | Layer | Protection |
 |---|---|
-| Web login | Constant-time password check (HMAC-normalised, no length leak); per-client exponential lockout after 5 failures plus a global brake on distributed guessing; secret-free audit log lines. |
-| Web sessions | HMAC-signed, `__Host-` prefixed, `HttpOnly`, `Secure`, `SameSite=Strict`; bound to the current password, so rotating `TERMINAL_ACCESS_PASSWORD` (or bumping `TERMINAL_SESSION_VERSION`) signs everyone out. Purpose-separated sub-keys. |
+| Web login | No static password. A 12-character access code (60 random bits, HMAC-derived per 30-minute window) is emailed from and to the owner's Gmail every 30 minutes by a Vercel Schedule; the previous code stays valid for 10 minutes. "Email me a code now" on the sign-in page sends the current code to the owner only (3 per client per 15 min, 8 per hour overall). Optional second factor: a 6-digit authenticator (TOTP) code with replay protection (`TERMINAL_TOTP_SECRET`). Constant-time checks; per-client exponential lockout after 5 failures plus a global brake; email alerts for every sign-in and for lockouts. |
+| Web sessions | HMAC-signed, `__Host-` prefixed, `HttpOnly`, `Secure`, `SameSite=Strict`; bound to the browser that signed in (a copied cookie fails elsewhere); lifetime `TERMINAL_SESSION_HOURS` (default 12). Bumping `TERMINAL_SESSION_VERSION` signs every device out and changes every future access code. Purpose-separated sub-keys. |
 | CSRF | Login/logout refuse any request whose `Origin` / `Sec-Fetch-Site` is not same-origin. |
 | Browser hardening | Per-request nonce Content-Security-Policy with `strict-dynamic` (`web/proxy.js`); HSTS, `X-Frame-Options`, COOP/CORP, `nosniff`, strict Permissions-Policy (`web/next.config.mjs`). |
 | Backend proxy | Path allowlist, query-parameter allowlist and length cap, server-only backend token. |
@@ -458,9 +458,9 @@ cd web
 cp .env.example .env.local
 ```
 
-Edit `web/.env.local`: set `TERMINAL_ACCESS_PASSWORD` to the shared
-website sign-in password and set `TERMINAL_SESSION_SECRET` to an independent
-random value. For example:
+Edit `web/.env.local`: set `SMTP_APP_PASSWORD` to a Google App Password for
+the Gmail account that sends access codes, and set `TERMINAL_SESSION_SECRET` to
+an independent random value. For example:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
@@ -474,8 +474,8 @@ npm run dev
 ```
 
 On Windows PowerShell, use `Copy-Item .env.example .env.local` instead of
-`cp`. Open `http://localhost:3000` and sign in with
-`TERMINAL_ACCESS_PASSWORD`.
+`cp`. Open `http://localhost:3000`, press "Email me a code now" and sign in
+with the emailed access code.
 
 ### 3. (Optional) Start the Python TUI
 
@@ -547,7 +547,7 @@ without the server token, and the WebSocket accepts only short-lived tickets
 signed by the Next.js server.
 
 Keep `FINNHUB_API_KEY` in `backend/.env` or the backend host's secret manager.
-Keep `TERMINAL_ACCESS_PASSWORD`, `TERMINAL_SESSION_SECRET`,
+Keep `SMTP_APP_PASSWORD`, `CRON_SECRET`, `TERMINAL_TOTP_SECRET`, `TERMINAL_SESSION_SECRET`,
 `TERMINAL_BACKEND_TOKEN`, and `TERMINAL_WS_SECRET` in the Next.js host's
 server-side environment settings. Never use a `NEXT_PUBLIC_` prefix for
 these values, never put them in client code, and never commit `.env` files.

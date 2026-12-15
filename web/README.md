@@ -55,7 +55,9 @@ cp .env.example .env.local
 
 Set these values in `web/.env.local`:
 
-- `TERMINAL_ACCESS_PASSWORD`: the shared password you will give website users.
+- `SMTP_APP_PASSWORD`: a Google App Password for the Gmail account that emails the rotating access code (`ACCESS_CODE_FROM` / `ACCESS_CODE_TO`, both default to subhasish5702@gmail.com).
+- `CRON_SECRET`: a random value of at least 32 characters; Vercel Schedules sends it when it asks `/api/auth/rotate` to email a new code every 30 minutes.
+- `TERMINAL_TOTP_SECRET` (optional): turns on a second factor; create it with `npm run totp:setup`.
 - `TERMINAL_SESSION_SECRET`: a random secret of at least 32 characters.
 - `MARKET_TERMINAL_API_BASE_URL`: leave as `http://127.0.0.1:8000` for local development.
 - `MARKET_TERMINAL_WS_BASE_URL`: leave as `ws://127.0.0.1:8000` for local development.
@@ -73,7 +75,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000` and sign in using `TERMINAL_ACCESS_PASSWORD`.
+Open `http://localhost:3000`, press "Email me a code now" and sign in with the code from the email.
 On Windows PowerShell, use `Copy-Item .env.example .env` in `backend`, and
 `Copy-Item .env.example .env.local` in `web`.
 
@@ -152,7 +154,9 @@ secret store):
 ```dotenv
 MARKET_TERMINAL_API_BASE_URL=https://your-backend.example.com
 MARKET_TERMINAL_WS_BASE_URL=wss://your-backend.example.com
-TERMINAL_ACCESS_PASSWORD=<long-unique-shared-website-password>
+SMTP_APP_PASSWORD=<google-app-password>
+CRON_SECRET=<random-32+-characters>
+TERMINAL_TOTP_SECRET=<optional-from-npm-run-totp:setup>
 TERMINAL_SESSION_SECRET=<independent-random-session-secret>
 TERMINAL_BACKEND_TOKEN=<same-value-as-backend>
 TERMINAL_WS_SECRET=<same-value-as-backend>
