@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isSameOriginRequest, isStrongSecret } from "@/lib/auth";
+import { isSameOriginRequest, isStrongSecret, requestContext } from "@/lib/auth";
 import { mailConfig, mailReady, maskEmail, sendAccessCode } from "@/lib/mailer";
 import { clientKey, codeRequestWait, lockedFor, recordCodeRequest } from "@/lib/login-throttle";
 
@@ -23,7 +23,7 @@ export async function POST(request) {
     }
     recordCodeRequest(key);
     try {
-        const sent = await sendAccessCode("request");
+        const sent = await sendAccessCode("request", requestContext(request));
         console.info(JSON.stringify({ event: "access_code_requested", client: key, window: sent.window, ts: new Date().toISOString() }));
         return NextResponse.json({ ok: true, detail: `Sent to ${maskEmail(mailConfig().to)}. It's valid until ${sent.valid_until} IST.` }, { headers: NO_STORE });
     }

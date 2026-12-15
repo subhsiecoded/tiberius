@@ -28,7 +28,7 @@ async function rotate(request) {
         return NextResponse.json({ detail: "Email is not configured." }, { status: 503, headers: NO_STORE });
     try {
         const sent = await sendAccessCode("rotation");
-        console.info(JSON.stringify({ event: "access_code_rotated", window: sent.window, ts: new Date().toISOString() }));
+        console.info(JSON.stringify({ event: "access_code_rotated", window: sent.window, transport: sent.transport, ts: new Date().toISOString() }));
         return NextResponse.json({ ok: true, window: sent.window, valid_until_ist: sent.valid_until }, { headers: NO_STORE });
     }
     catch (err) {

@@ -85,7 +85,7 @@ function renderChart(prices, width, height) {
     const directions = sampled.map((price, index) => index === 0 || price >= sampled[index - 1]);
     return { lines, directions, lo, hi };
 }
-function number(value, decimals = 2, fallback = "—") {
+function number(value, decimals = 2, fallback = "-") {
     if (value === null || value === undefined || value === "")
         return fallback;
     const parsed = Number(value);
@@ -94,7 +94,7 @@ function number(value, decimals = 2, fallback = "—") {
 function compact(value) {
     const parsed = Number(value);
     if (!Number.isFinite(parsed))
-        return "—";
+        return "-";
     for (const [unit, divisor] of [["Cr", 10000000], ["L", 100000], ["K", 1000]]) {
         if (Math.abs(parsed) >= divisor)
             return `${(parsed / divisor).toFixed(2)}${unit}`;
@@ -257,10 +257,10 @@ function formatUtcTime(date) {
     return `${date.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false })} IST`;
 }
 function formatMarketDate(value) {
-    if (value === null || value === undefined || value === "") return "—";
+    if (value === null || value === undefined || value === "") return "-";
     const numeric = Number(value);
     const date = new Date(Number.isFinite(numeric) && Math.abs(numeric) < 1e12 ? numeric * 1000 : value);
-    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
+    return Number.isNaN(date.getTime()) ? "-" : date.toLocaleDateString();
 }
 export default function Terminal() {
     const router = useRouter();
@@ -1236,7 +1236,7 @@ export default function Terminal() {
             const positive = (quote?.change_pct || 0) >= 0;
             return (<button key={symbol} className={`watch-row ${selected === symbol ? "active" : ""}`} onClick={() => { setMobileView("chart"); void selectSymbol(symbol); }}>
                   <span className="watch-symbol">{displaySymbol(symbol)}</span>
-                  <span className="watch-numbers"><span>{quote ? number(quote.ltp, 2) : "—"}</span><span className={quote ? (positive ? "positive" : "negative") : "dim"}>{quote ? `${positive ? "+" : ""}${number(quote.change_pct, 2)}%` : "…"}</span></span>
+                  <span className="watch-numbers"><span>{quote ? number(quote.ltp, 2) : "-"}</span><span className={quote ? (positive ? "positive" : "negative") : "dim"}>{quote ? `${positive ? "+" : ""}${number(quote.change_pct, 2)}%` : "…"}</span></span>
                 </button>);
         })}
             {!watchlist.length && <div className="empty-hint">Watchlist empty.<br />Type add followed by a ticker, for example add TCS.NS</div>}
@@ -1247,7 +1247,7 @@ export default function Terminal() {
         <section className="chart-panel">
           <div className="chart-topline">
             <div><span className="ticker-selected">{displaySymbol(selected)}</span><span className="chart-interval">[{interval}]</span></div>
-            <div className="chart-range">{chartLast !== undefined ? `Last ${number(chartLast)}` : "Last —"}<span>{interval === "1d" ? "Period high" : "High"} {number(chart.hi)}</span><span>{interval === "1d" ? "Period low" : "Low"} {number(chart.lo)}</span></div>
+            <div className="chart-range">{chartLast !== undefined ? `Last ${number(chartLast)}` : "Last -"}<span>{interval === "1d" ? "Period high" : "High"} {number(chart.hi)}</span><span>{interval === "1d" ? "Period low" : "Low"} {number(chart.lo)}</span></div>
           </div>
           <div className="chart-toolbar">
             <span className="section-kicker">Price history</span>
@@ -1299,7 +1299,7 @@ export default function Terminal() {
           {cleanSymbols([...watchlist, selected]).map((symbol) => {
             const quote = quotes[symbol];
             const positive = (quote?.change_pct || 0) >= 0;
-            return <button key={symbol} onClick={() => void selectSymbol(symbol)}><b>{displaySymbol(symbol)}</b><span>{quote ? number(quote.ltp) : "—"}</span><em className={quote ? (positive ? "positive" : "negative") : "dim"}>{quote ? `${positive ? "+" : ""}${number(quote.change_pct)}%` : "…"}</em></button>;
+            return <button key={symbol} onClick={() => void selectSymbol(symbol)}><b>{displaySymbol(symbol)}</b><span>{quote ? number(quote.ltp) : "-"}</span><em className={quote ? (positive ? "positive" : "negative") : "dim"}>{quote ? `${positive ? "+" : ""}${number(quote.change_pct)}%` : "…"}</em></button>;
         })}
         </div>
       </div>
@@ -1408,8 +1408,8 @@ function TopBook({ quote, symbol, session }) {
       {stats.length > 0 && <dl className="quote-stats">{stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       {bookLive ? <>
         {levels.length > 0 ? <table className="quote-depth"><thead><tr><th>Bid qty</th><th>Bid</th><th>Ask</th><th>Ask qty</th></tr></thead><tbody>
-          {levels.map((d, i) => <tr key={i}><td>{has(d.bid_qty) ? d.bid_qty.toLocaleString("en-IN") : "—"}</td><td className="positive">{has(d.bid) ? number(d.bid) : "—"}</td><td className="negative">{has(d.ask) ? number(d.ask) : "—"}</td><td>{has(d.ask_qty) ? d.ask_qty.toLocaleString("en-IN") : "—"}</td></tr>)}
-        </tbody></table> : <div className="topbook-grid"><div><span>Best bid</span><strong className="positive">{has(quote.bid) ? number(quote.bid) : "—"}</strong></div><div><span>Best ask</span><strong className="negative">{has(quote.ask) ? number(quote.ask) : "—"}</strong></div></div>}
+          {levels.map((d, i) => <tr key={i}><td>{has(d.bid_qty) ? d.bid_qty.toLocaleString("en-IN") : "-"}</td><td className="positive">{has(d.bid) ? number(d.bid) : "-"}</td><td className="negative">{has(d.ask) ? number(d.ask) : "-"}</td><td>{has(d.ask_qty) ? d.ask_qty.toLocaleString("en-IN") : "-"}</td></tr>)}
+        </tbody></table> : <div className="topbook-grid"><div><span>Best bid</span><strong className="positive">{has(quote.bid) ? number(quote.bid) : "-"}</strong></div><div><span>Best ask</span><strong className="negative">{has(quote.ask) ? number(quote.ask) : "-"}</strong></div></div>}
         {(buys > 0 || sells > 0) && <div className="quote-pressure"><span style={{ flexGrow: buys || 1 }} className="buy"/><span style={{ flexGrow: sells || 1 }} className="sell"/><small>Buyers {compact(buys)} · Sellers {compact(sells)}</small></div>}
       </> : <p className="quote-note">{session === "open" ? "No bids or offers are showing for this instrument right now." : "The order book is empty while the market is closed. Bids and offers return at 09:00 IST pre-open."}</p>}
     </div>;
@@ -1524,14 +1524,14 @@ function ScreenerOverlay({ payload, category, rows, filter, live, busy, onFilter
         return () => window.clearInterval(id);
     }, [live]);
     const meta = payload.meta || {};
-    const scanned = meta.scanned_at ? new Date(meta.scanned_at * 1000).toISOString().slice(11, 19) : "—";
+    const scanned = meta.scanned_at ? new Date(meta.scanned_at * 1000).toISOString().slice(11, 19) : "-";
     const names = { gainers: "Top gainers", losers: "Top losers", active: "Most active by volume", turnover: "Highest turnover", "unusual-volume": "Unusual volume", all: "All quoted NSE equities" };
     return <div className="overlay-backdrop screener-backdrop"><section className="screener-window">
     <div className="overlay-title"><b>NSE screener: {names[category]}</b><button onClick={onClose}>Close</button></div>
     <div className="screener-meta"><span>{meta.quote_count || 0} of {meta.universe_total || 0} symbols quoted</span><span>{meta.coverage_pct ?? 0}% coverage</span><span>Scanned {scanned} UTC</span><span>Up {meta.advancers ?? 0}, down {meta.decliners ?? 0}, flat {meta.unchanged ?? 0}</span><span>Prices are a market snapshot, not exchange-certified live data.</span></div>
     <div className="screener-tools"><input value={filter} onChange={(event) => onFilter(event.target.value)} placeholder="Filter by symbol or company"/><div className="screener-actions">{CATEGORIES.map((value) => <button key={value} className={value === category ? "active" : ""} onClick={() => onCategory(value)}>{value === "unusual-volume" ? "UNUSUAL" : value.toUpperCase()}</button>)}<button onClick={onRefresh} disabled={busy}>{busy ? "Scanning…" : "↻ REFRESH"}</button><button onClick={onLive}>{live ? "Ⅱ PAUSE" : "▶ LIVE"}</button></div></div>
     <div className="screener-table-wrap"><table className="screener-table"><thead><tr><th>#</th><th>Symbol</th><th>Company</th><th>LTP ₹</th><th>Chg %</th><th>Volume</th><th>Turnover ₹</th><th>RVOL</th><th>Actions</th></tr></thead><tbody>
-      {rows.map((row, index) => <tr key={`${row.symbol}-${index}`}><td data-label="#">{index + 1}</td><td data-label="Symbol"><button className="table-symbol" onClick={() => onSelect(row)}>{row.nse_symbol || row.symbol}</button></td><td data-label="Company" className="company-cell">{row.name || "—"}</td><td data-label="LTP ₹">{number(row.ltp)}</td><td data-label="Chg %" className={Number(row.change_pct || 0) >= 0 ? "positive" : "negative"}>{Number(row.change_pct || 0) >= 0 ? "+" : ""}{number(row.change_pct)}%</td><td data-label="Volume">{compact(row.volume)}</td><td data-label="Turnover ₹">{compact(row.turnover)}</td><td data-label="RVOL">{number(row.relative_volume)}</td><td data-label="Actions" className="row-actions"><button onClick={() => onDetails(row)}>Detail</button><button onClick={() => onWatch(row)}>Watch</button></td></tr>)}
+      {rows.map((row, index) => <tr key={`${row.symbol}-${index}`}><td data-label="#">{index + 1}</td><td data-label="Symbol"><button className="table-symbol" onClick={() => onSelect(row)}>{row.nse_symbol || row.symbol}</button></td><td data-label="Company" className="company-cell">{row.name || "-"}</td><td data-label="LTP ₹">{number(row.ltp)}</td><td data-label="Chg %" className={Number(row.change_pct || 0) >= 0 ? "positive" : "negative"}>{Number(row.change_pct || 0) >= 0 ? "+" : ""}{number(row.change_pct)}%</td><td data-label="Volume">{compact(row.volume)}</td><td data-label="Turnover ₹">{compact(row.turnover)}</td><td data-label="RVOL">{number(row.relative_volume)}</td><td data-label="Actions" className="row-actions"><button onClick={() => onDetails(row)}>Detail</button><button onClick={() => onWatch(row)}>Watch</button></td></tr>)}
       {!rows.length && <tr><td colSpan={9} className="no-rows">No rows match this filter.</td></tr>}
     </tbody></table></div>
     <div className="screener-footer"><span>{rows.length} shown of {payload.total} matches</span><span>{meta.failed_batches ? `${meta.failed_batches} quote batches failed. ` : ""}{live ? "Refreshing every 60 s" : "Auto-refresh paused"}</span><span>Select a symbol to chart it, or open Detail for a quote snapshot. Press Esc to close.</span></div>

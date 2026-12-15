@@ -1,7 +1,7 @@
 # tiberius Web (JavaScript)
 
 A browser-native Next.js implementation of the Python Textual terminal. This
-app is written in **JavaScript and JSX only**—there are no TypeScript source
+app is written in **JavaScript and JSX only** - there are no TypeScript source
 files, TypeScript compiler dependency, `tsconfig.json`, or `next-env.d.ts`.
 It uses the same FastAPI backend and recreates the TUI's green-phosphor
 visual language, block-character chart, watchlist, live ticker, command bar,
@@ -58,6 +58,11 @@ Set these values in `web/.env.local`:
 - `SMTP_APP_PASSWORD`: a Google App Password for the Gmail account that emails the rotating access code (`ACCESS_CODE_FROM` / `ACCESS_CODE_TO`, both default to subhasish5702@gmail.com).
 - `CRON_SECRET`: a random value of at least 32 characters; Vercel Schedules sends it when it asks `/api/auth/rotate` to email a new code every 30 minutes.
 - `TERMINAL_TOTP_SECRET` (optional): turns on a second factor; create it with `npm run totp:setup`.
+- `RESEND_API_KEY` (optional): a backup email route. If Gmail fails, tiberius retries with backoff and then sends through Resend instead (`RESEND_FROM`, default `onboarding@resend.dev`, which Resend only delivers to your own Resend account address).
+
+Emails are built in `lib/email`: `templates.js` (content), `render.js` (table layout, dark mode, CSS motion for Apple Mail), `mime.js` (multipart/related with inline images), `transports/` (Gmail SMTP and Resend), and `delivery.js` (retries, failover, circuit breaker, idempotency keys). The animated headers are GSAP timelines in `scripts/email-art/scenes.html` (DrawSVG, MotionPath, staggered eases), stepped frame by frame and saved as GIFs by `npm run email:art`; the same files are published under `public/email/` for the AMP version.
+
+Each email also carries an interactive AMP part (`lib/email/amp.js`): the code stays hidden until you tap it, then its characters slide in one by one; a live countdown shows when it stops working; tips rotate in a carousel; details open in an accordion. Gmail shows it only when the sender and recipient addresses differ and the sender is allowlisted under Gmail Settings > General > Dynamic email > Developer settings. Use a second Gmail account as `ACCESS_CODE_FROM` (with its own `SMTP_APP_PASSWORD`) to turn it on; otherwise the animated HTML version is shown. `npm run email:validate` checks the AMP markup with the official validator.
 - `TERMINAL_SESSION_SECRET`: a random secret of at least 32 characters.
 - `MARKET_TERMINAL_API_BASE_URL`: leave as `http://127.0.0.1:8000` for local development.
 - `MARKET_TERMINAL_WS_BASE_URL`: leave as `ws://127.0.0.1:8000` for local development.
@@ -173,7 +178,7 @@ requests without the server token, and the WebSocket requires a ticket.
 
 The website uses one shared access password, not individual user accounts.
 Everyone who has it shares the backend provider quota. Give visitors only
-the website URL and access password—never the `.env` file, Finnhub key,
+the website URL and access code - never the `.env` file, Finnhub key,
 backend token, session secret, or WebSocket secret. Rotate the shared
 password when you want to revoke access. Use HTTPS/WSS and hosting-provider
 rate limiting for public deployments.

@@ -7,8 +7,10 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "lint": "eslint .",
-    "test": "node --import ./tests/register.mjs --test tests/access.test.mjs tests/session.test.mjs",
-    "totp:setup": "node scripts/totp-setup.mjs"
+    "test": "node --import ./tests/register.mjs --test tests/access.test.mjs tests/session.test.mjs tests/email.test.mjs",
+    "totp:setup": "node scripts/totp-setup.mjs",
+    "email:art": "python3 scripts/email-art/build.py",
+    "email:validate": "node --import ./tests/register.mjs scripts/email-art/validate-amp.mjs"
   },
   "dependencies": {
     "next": "16.4.6",
@@ -16,8 +18,10 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "amphtml-validator": "^1.0.38",
     "eslint": "^9.25.0",
-    "eslint-config-next": "16.4.6"
+    "eslint-config-next": "16.4.6",
+    "gsap": "^3.15.1"
   },
   "engines": {
     "node": ">=22.0.0"

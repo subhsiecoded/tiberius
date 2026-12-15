@@ -11,7 +11,9 @@ process.env.TERMINAL_SESSION_VERSION = "1";
 
 const ac = await import("../lib/access-code.js");
 const totp = await import("../lib/totp.js");
-const smtp = await import("../lib/smtp.js");
+const mime = await import("../lib/email/mime.js");
+const smtp = await import("../lib/email/transports/smtp.js");
+const templates = await import("../lib/email/templates.js");
 const mailer = await import("../lib/mailer.js");
 const throttle = await import("../lib/login-throttle.js");
 
@@ -73,18 +75,18 @@ test("TOTP matches the RFC 6238 vectors and rejects replays outside the drift", 
 });
 
 test("messages refuse header injection and stay ASCII-safe", () => {
-    assert.equal(smtp.isEmail("subhasish5702@gmail.com"), true);
-    assert.equal(smtp.isEmail("a@b.com\r\nBcc: x@y.com"), false);
-    const msg = smtp.buildMessage({ from: "a@b.com", to: "c@d.com", subject: "Hi\r\nBcc: evil@x.com · ₹", text: "line\n.dot", html: "<b>x</b>" });
+    assert.equal(mime.isEmail("subhasish5702@gmail.com"), true);
+    assert.equal(mime.isEmail("a@b.com\r\nBcc: x@y.com"), false);
+    const msg = mime.buildMime({ from: "a@b.com", to: "c@d.com", subject: "Hi\r\nBcc: evil@x.com · ₹", text: "line\n.dot", html: "<b>x</b>" });
     assert.doesNotMatch(msg, /\r\nBcc:/);
     assert.match(msg, /Subject: =\?UTF-8\?B\?/);
     assert.match(msg, /^[\x00-\x7f]*$/);
 });
 
-test("access code email shows the code in the body only and the right validity", () => {
+test("access code email keeps the code out of the subject and preview", () => {
     const w = ac.windowAt(T0);
-    const mail = mailer.accessCodeEmail(w, "rotation");
-    assert.doesNotMatch(mail.subject, new RegExp(ac.codeFor(w)));
+    const mail = templates.accessCodeEmail({ window: w, nowMs: T0 + 7 * 60_000 });
+    assert.doesNotMatch(mail.subject + mail.preheader, new RegExp(ac.codeFor(w)));
     assert.match(mail.text, new RegExp(ac.codeFor(w)));
     assert.match(mail.subject, /valid until 15:10 IST/);
     assert.doesNotMatch(mail.html, /<script|href=/i);
@@ -92,8 +94,8 @@ test("access code email shows the code in the body only and the right validity",
 });
 
 test("alerts escape untrusted request details", () => {
-    const mail = mailer.signInAlertEmail({ ip: "1.2.3.4", city: "Pune", country: "IN", agent: "<img src=x onerror=alert(1)>" });
-    assert.doesNotMatch(mail.html, /<img/);
+    const mail = templates.signInAlertEmail({ ip: "1.2.3.4", city: "Pune", country: "IN", agent: "<img src=x onerror=alert(1)>" });
+    assert.doesNotMatch(mail.html, /<img src=x/);
     assert.match(mail.html, /&lt;img/);
 });
 
@@ -102,9 +104,12 @@ test("mail needs an app password and the implicit-TLS port", () => {
     assert.equal(mailer.mailReady(), false);
     process.env.SMTP_APP_PASSWORD = "abcd efgh ijkl mnop";
     assert.equal(mailer.mailReady(), true);
-    assert.equal(mailer.mailConfig().pass, "abcdefghijklmnop");
+    assert.equal(mailer.mailConfig().smtp.pass, "abcdefghijklmnop");
     process.env.SMTP_PORT = "587";
     assert.equal(mailer.mailReady(), false);
+    process.env.RESEND_API_KEY = "re_test_key";
+    assert.equal(mailer.mailReady(), true);
+    delete process.env.RESEND_API_KEY;
     delete process.env.SMTP_PORT;
 });
 
@@ -168,12 +173,18 @@ test("sends through a real TLS SMTP conversation with AUTH PLAIN and dot-stuffin
     });
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
     const port = server.address().port;
-    const base = { host: "localhost", port, user: "me@gmail.com", from: "me@gmail.com", to: "me@gmail.com", subject: "S", text: "hello\r\n.secret line", tlsOptions: { ca: cert, host: "127.0.0.1" } };
-    const ok = await smtp.sendMail({ ...base, pass: "apppass" });
-    assert.equal(ok.accepted, true);
+    const conf = { host: "localhost", port, user: "me@gmail.com", pass: "apppass", tlsOptions: { ca: cert, host: "127.0.0.1" } };
+    const message = { from: "me@gmail.com", to: "me@gmail.com", subject: "S", text: "hello\r\n.secret line", html: "<p>x</p>",
+        inline: [{ cid: "hero-code", filename: "a.gif", type: "image/gif", base64: Buffer.from("GIF89a").toString("base64") }] };
+    const transport = smtp.createSmtpTransport(conf);
+    assert.equal(transport.ready, false);
+    const ok = await smtp.createSmtpTransport(conf, (args) => smtp.sendRaw({ ...args, port })).send(message);
+    assert.match(ok.response, /queued/);
     assert.ok(log.includes("MAIL FROM:<me@gmail.com>") && log.includes("RCPT TO:<me@gmail.com>"));
-    assert.match(data, /Content-Transfer-Encoding: base64/);
-    await assert.rejects(smtp.sendMail({ ...base, pass: "wrong" }), /AUTH failed with 535/);
-    await assert.rejects(smtp.sendMail({ ...base, pass: "apppass", tlsOptions: { host: "127.0.0.1" } }));
+    assert.match(data, /multipart\/related/);
+    assert.match(data, /Content-ID: <hero-code>/);
+    const raw = mime.buildMime(message);
+    await assert.rejects(smtp.sendRaw({ ...conf, pass: "wrong", from: message.from, to: message.to, raw }), (err) => err.code === 535 && err.transient === false);
+    await assert.rejects(smtp.sendRaw({ ...conf, tlsOptions: { host: "127.0.0.1" }, from: message.from, to: message.to, raw }), (err) => err.transient === false);
     server.close();
 });

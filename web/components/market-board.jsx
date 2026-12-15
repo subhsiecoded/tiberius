@@ -8,12 +8,12 @@ const clampPoll = (ms) => Math.min(30000, Math.max(800, Number(ms) || POLL_MS));
 
 function fmt(value, digits = 2) {
     const n = Number(value);
-    if (value == null || !Number.isFinite(n)) return "—";
+    if (value == null || !Number.isFinite(n)) return "-";
     return n.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 function pct(value) {
     const n = Number(value);
-    if (value == null || !Number.isFinite(n)) return "—";
+    if (value == null || !Number.isFinite(n)) return "-";
     return `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
 }
 function tone(value) {
@@ -104,7 +104,7 @@ function Depth({ quote, open }) {
         <thead><tr><th>Bid qty</th><th>Bid</th><th>Ask</th><th>Ask qty</th></tr></thead>
         <tbody>{depth.map((d, i) => <tr key={i}>
           <td><i className="bid-bar" style={{ width: `${((d.bid_qty || 0) / max) * 100}%` }}/>{(d.bid_qty || 0).toLocaleString("en-IN")}</td>
-          <td className="positive">{Number(d.bid) > 0 ? fmt(d.bid) : "—"}</td><td className="negative">{Number(d.ask) > 0 ? fmt(d.ask) : "—"}</td>
+          <td className="positive">{Number(d.bid) > 0 ? fmt(d.bid) : "-"}</td><td className="negative">{Number(d.ask) > 0 ? fmt(d.ask) : "-"}</td>
           <td><i className="ask-bar" style={{ width: `${((d.ask_qty || 0) / max) * 100}%` }}/>{(d.ask_qty || 0).toLocaleString("en-IN")}</td>
         </tr>)}</tbody>
       </table>

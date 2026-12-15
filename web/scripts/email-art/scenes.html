@@ -1,0 +1,163 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#15130e}svg{display:block;font-family:"DejaVu Sans Mono",monospace}</style>
+<script src="../../node_modules/gsap/dist/gsap.min.js"></script>
+<script src="../../node_modules/gsap/dist/DrawSVGPlugin.min.js"></script>
+<script src="../../node_modules/gsap/dist/MotionPathPlugin.min.js"></script>
+</head>
+<body>
+<svg id="stage" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 160" width="560" height="160"></svg>
+<script>
+gsap.registerPlugin(DrawSVGPlugin, MotionPathPlugin);
+const C = { ink: "#15130e", tile: "#1d1a14", grid: "#221f18", rule: "#3a342a", paper: "#ece3cc", muted: "#8d8370", gold: "#e0a33a", up: "#6fae84", down: "#d0644f" };
+const NS = "http://www.w3.org/2000/svg";
+const stage = document.getElementById("stage");
+
+function node(tag, attrs, parent = stage) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  parent.appendChild(el);
+  return el;
+}
+
+function grid(tl) {
+  const g = node("g", {});
+  const lines = [];
+  for (let x = 40; x < 560; x += 40) lines.push(node("line", { x1: x, y1: 0, x2: x, y2: 160, stroke: C.grid }, g));
+  for (let y = 20; y < 160; y += 30) lines.push(node("line", { x1: 0, y1: y, x2: 560, y2: y, stroke: C.grid }, g));
+  tl.from(lines, { opacity: 0, duration: 0.5, stagger: { each: 0.015, from: "start" }, ease: "power1.out" }, 0);
+}
+
+function mark(tl, x, y, s, at = 0) {
+  const k = s / 64;
+  const g = node("g", { transform: `translate(${x},${y}) scale(${k})` });
+  const tile = node("rect", { width: 64, height: 64, rx: 15, fill: C.tile, stroke: C.rule, "stroke-width": 1 / k }, g);
+  const stem = node("path", { d: "M24 9V45Q24 54 33 54H38", stroke: C.paper, "stroke-width": 3.5, "stroke-linecap": "round", fill: "none" }, g);
+  const body = node("rect", { x: 16.5, y: 19, width: 15, height: 21, rx: 2.5, fill: C.paper }, g);
+  const line = node("path", { d: "M8 36L24 28L36 32L55 14", stroke: C.gold, "stroke-width": 5.5, "stroke-linecap": "round", "stroke-linejoin": "round", fill: "none" }, g);
+  tl.from(tile, { scale: 0.6, opacity: 0, transformOrigin: "50% 50%", duration: 0.5, ease: "back.out(2)" }, at)
+    .from(stem, { drawSVG: "0%", duration: 0.45, ease: "power2.inOut" }, at + 0.2)
+    .from(body, { scaleY: 0, transformOrigin: "50% 100%", duration: 0.4, ease: "back.out(2.5)" }, at + 0.3)
+    .from(line, { drawSVG: "0%", duration: 0.5, ease: "power3.out" }, at + 0.5);
+  return g;
+}
+
+const CLOSES = [96, 101, 92, 99, 88, 94, 81, 86, 74, 79, 66, 70, 58, 62, 47, 52, 40];
+
+function code() {
+  const tl = gsap.timeline({ paused: true });
+  grid(tl);
+  mark(tl, 28, 40, 80, 0.1);
+  const x0 = 140, dx = 20;
+  const candles = [];
+  CLOSES.forEach((c, i) => {
+    const open = i ? CLOSES[i - 1] : c + 6;
+    const up = c < open;
+    const top = Math.min(open, c), bot = Math.max(open, c);
+    const col = up ? C.up : C.down;
+    const g = node("g", {});
+    node("line", { x1: x0 + i * dx, y1: top - 7, x2: x0 + i * dx, y2: bot + 7, stroke: col, "stroke-width": 1.5, opacity: 0.6 }, g);
+    node("rect", { x: x0 + i * dx - 5, y: top, width: 10, height: Math.max(3, bot - top), rx: 1.5, fill: col, opacity: 0.85 }, g);
+    candles.push(g);
+  });
+  tl.from(candles, { scaleY: 0, opacity: 0, transformOrigin: "50% 50%", duration: 0.35, ease: "back.out(3)", stagger: 0.05 }, 0.55);
+  const d = CLOSES.map((c, i) => `${i ? "L" : "M"}${x0 + i * dx},${c}`).join("");
+  const glow = node("path", { d, stroke: C.gold, "stroke-width": 7, opacity: 0.18, fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round" });
+  const path = node("path", { d, stroke: C.gold, "stroke-width": 2.5, fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round" });
+  const dot = node("circle", { r: 5, fill: C.gold, cx: 0, cy: 0 });
+  tl.from([glow, path], { drawSVG: "0%", duration: 1.3, ease: "power2.inOut" }, 0.85)
+    .fromTo(dot, { opacity: 0 }, { opacity: 1, duration: 0.15 }, 0.85)
+    .to(dot, { motionPath: { path, align: path, alignOrigin: [0.5, 0.5] }, duration: 1.3, ease: "power2.inOut" }, 0.85);
+  const end = [x0 + (CLOSES.length - 1) * dx, CLOSES.at(-1)];
+  const rings = [0, 1].map(() => node("circle", { cx: end[0], cy: end[1], r: 6, fill: "none", stroke: C.gold, "stroke-width": 1.5, opacity: 0 }));
+  rings.forEach((r, i) => tl.fromTo(r, { attr: { r: 6 }, opacity: 0.9 }, { attr: { r: 26 }, opacity: 0, duration: 0.9, ease: "power2.out", immediateRender: false }, 2.15 + i * 0.3));
+  const cx = 505, cy = 52;
+  node("circle", { cx, cy, r: 22, fill: "none", stroke: C.rule, "stroke-width": 3 });
+  const ring = node("circle", { cx, cy, r: 22, fill: "none", stroke: C.gold, "stroke-width": 3, "stroke-linecap": "round", transform: `rotate(-90 ${cx} ${cy})` });
+  const label = node("text", { x: cx, y: cy + 4, "text-anchor": "middle", fill: C.paper, "font-size": 11, "font-weight": 700 });
+  label.textContent = "30m";
+  tl.from(ring, { drawSVG: "0%", duration: 1.6, ease: "power1.inOut" }, 0.6)
+    .from(label, { opacity: 0, y: 6, duration: 0.4, ease: "power2.out" }, 1.9)
+    .to({}, { duration: 0.6 });
+  return tl;
+}
+
+const LOOP = 2.4;
+
+function alert() {
+  const tl = gsap.timeline({ paused: true });
+  const g0 = node("g", {});
+  for (let x = 40; x < 560; x += 40) node("line", { x1: x, y1: 0, x2: x, y2: 160, stroke: C.grid }, g0);
+  for (let y = 20; y < 160; y += 30) node("line", { x1: 0, y1: y, x2: 560, y2: y, stroke: C.grid }, g0);
+  const still = gsap.timeline({ paused: true });
+  mark(still, 28, 40, 80);
+  still.progress(1);
+  const cx = 320, cy = 86;
+  [0, 1, 2].forEach((i) => {
+    const r = node("circle", { cx, cy, r: 10, fill: "none", stroke: C.gold, "stroke-width": 2, opacity: 0 });
+    tl.fromTo(r, { attr: { r: 10 }, opacity: 0.9 }, { attr: { r: 68 }, opacity: 0, duration: LOOP, ease: "power1.out", repeat: 2 }, i * LOOP / 3);
+  });
+  const pin = node("g", {});
+  node("path", { d: `M${cx},${cy + 6}c-10,-12 -16,-20 -16,-29a16,16 0 0 1 32,0c0,9 -6,17 -16,29z`, fill: C.gold }, pin);
+  node("circle", { cx, cy: cy - 23, r: 6, fill: C.ink }, pin);
+  tl.fromTo(pin, { y: 0 }, { y: -6, duration: LOOP / 4, ease: "sine.inOut", yoyo: true, repeat: 7 }, 0);
+  const lx = 470, ly = 70;
+  const laptop = node("g", {});
+  const screen = node("rect", { x: lx - 20, y: ly - 16, width: 40, height: 27, rx: 3, fill: C.tile, stroke: C.paper, "stroke-width": 2 }, laptop);
+  node("path", { d: `M${lx - 26} ${ly + 16}H${lx + 26}`, stroke: C.paper, "stroke-width": 2, "stroke-linecap": "round" }, laptop);
+  const route = node("path", { d: `M${lx - 28},${ly}C${lx - 70},${ly - 34} ${cx + 64},${cy - 66} ${cx + 18},${cy - 28}`, stroke: C.muted, "stroke-width": 1.5, "stroke-dasharray": "3 5", fill: "none" });
+  const packet = node("circle", { r: 4, fill: C.paper, opacity: 0 });
+  [0, 1].forEach((k) => {
+    const t0 = k * LOOP + 0.15;
+    tl.fromTo(screen, { attr: { fill: C.tile } }, { attr: { fill: "#4a3a1a" }, duration: 0.25, yoyo: true, repeat: 1, immediateRender: false }, t0 - 0.1)
+      .fromTo(packet, { opacity: 0 }, { opacity: 1, duration: 0.12 }, t0)
+      .fromTo(packet, { motionPath: { path: route, align: route, alignOrigin: [0.5, 0.5], start: 0, end: 0 } }, { motionPath: { path: route, align: route, alignOrigin: [0.5, 0.5], start: 0, end: 1 }, duration: 1.4, ease: "power2.inOut", immediateRender: false }, t0)
+      .to(packet, { opacity: 0, duration: 0.15 }, t0 + 1.35);
+  });
+  tl.set({}, {}, 2 * LOOP + 0.01);
+  return tl;
+}
+
+function lockout() {
+  const tl = gsap.timeline({ paused: true });
+  grid(tl);
+  const static_tl = gsap.timeline({ paused: true });
+  mark(static_tl, 28, 40, 80);
+  static_tl.progress(1);
+  const cx = 360, cy = 84;
+  const halo = node("circle", { cx, cy: cy + 10, r: 34, fill: "none", stroke: C.down, "stroke-width": 2, opacity: 0 });
+  const lock = node("g", {});
+  const shackle = node("path", { d: `M${cx - 16} ${cy - 6}V${cy - 20}a16 16 0 0 1 32 0V${cy - 6}`, stroke: C.paper, "stroke-width": 6, fill: "none", "stroke-linecap": "round" }, lock);
+  const bodyRect = node("rect", { x: cx - 26, y: cy - 8, width: 52, height: 40, rx: 6, fill: C.paper }, lock);
+  node("circle", { cx, cy: cy + 8, r: 5, fill: C.ink }, lock);
+  node("rect", { x: cx - 2, y: cy + 9, width: 4, height: 10, rx: 2, fill: C.ink }, lock);
+  const shield = node("path", { d: `M${cx - 64} 34v84`, stroke: C.down, "stroke-width": 2, "stroke-dasharray": "4 6", opacity: 0 });
+  const attempts = [30, 58, 86, 114, 140].map((y, i) => {
+    const p = node("circle", { cx: 180, cy: y, r: 3.5, fill: C.muted, opacity: 0 });
+    return { p, y, i };
+  });
+  attempts.forEach(({ p, i }) => {
+    const t0 = 0.1 + i * 0.12;
+    tl.fromTo(p, { x: -20, opacity: 0 }, { x: 108, opacity: 1, duration: 0.55, ease: "power2.in" }, t0)
+      .to(p, { x: 78, opacity: 0, fill: C.down, duration: 0.45, ease: "power2.out" }, t0 + 0.55);
+  });
+  tl.to(shield, { opacity: 1, duration: 0.2 }, 0.62)
+    .fromTo(shackle, { y: -14 }, { y: 0, duration: 0.3, ease: "back.in(3)" }, 0.9)
+    .to(bodyRect, { attr: { fill: C.down }, duration: 0.2 }, 1.2)
+    .to(lock, { keyframes: { x: [0, -6, 6, -4, 4, -2, 0] }, duration: 0.5, ease: "none" }, 1.2)
+    .fromTo(halo, { attr: { r: 30 }, opacity: 0.85 }, { attr: { r: 66 }, opacity: 0, duration: 1.1, ease: "power2.out", immediateRender: false }, 1.2)
+    .to(shield, { opacity: 0.35, duration: 0.8 }, 1.6)
+    .to({}, { duration: 0.4 });
+  return tl;
+}
+
+let timeline = null;
+window.build = (scene) => {
+  stage.innerHTML = "";
+  timeline = ({ code, alert, lockout })[scene]();
+  return timeline.duration();
+};
+window.seek = (progress) => { timeline.progress(progress, false); };
+window.seekTime = (time) => { timeline.time(time, false); };
+</script>
+</body></html>

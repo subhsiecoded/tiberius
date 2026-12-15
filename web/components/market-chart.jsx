@@ -58,7 +58,7 @@ function timeLabel(value, interval) {
   const numeric = Number(value);
   const normalized = Number.isFinite(numeric) && Math.abs(numeric) < 1e12 ? numeric * 1000 : value;
   const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "-";
   if (["1m", "5m", "15m", "1h"].includes(interval)) {
     return date.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   }
