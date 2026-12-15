@@ -16,16 +16,16 @@ const MOTION = `@keyframes tb-rise{from{opacity:0;transform:translateY(12px)}to{
 @keyframes tb-fill{from{width:0}}
 @keyframes tb-fade{from{opacity:0}to{opacity:1}}
 @keyframes tb-pulse{0%{box-shadow:0 0 0 0 rgba(224,163,58,.55)}100%{box-shadow:0 0 0 9px rgba(224,163,58,0)}}
-.tb-ch{display:inline-block;animation:tb-rise .6s cubic-bezier(.2,.8,.2,1) both}
+.tb-code{animation:tb-rise .7s cubic-bezier(.2,.8,.2,1) .2s both}
 .tb-fill{animation:tb-fill 1.6s cubic-bezier(.2,.8,.2,1) .5s both}
 .tb-in{animation:tb-fade .9s ease .15s both}
 .tb-in2{animation:tb-fade .9s ease .6s both}
 .tb-dot{animation:tb-pulse 1.8s ease-out infinite}
-@media (prefers-reduced-motion:reduce){.tb-ch,.tb-fill,.tb-in,.tb-in2,.tb-dot{animation:none!important}}`;
+@media (prefers-reduced-motion:reduce){.tb-code,.tb-fill,.tb-in,.tb-in2,.tb-dot{animation:none!important}}`;
 
 const THEME = `:root{color-scheme:light dark;supported-color-schemes:light dark}
 body{margin:0!important;padding:0!important;-webkit-text-size-adjust:100%}
-@media (max-width:620px){.tb-card{width:100%!important}.tb-pad{padding-left:22px!important;padding-right:22px!important}.tb-big{font-size:24px!important;letter-spacing:2px!important}.tb-hero img{width:100%!important;height:auto!important}}
+@media (max-width:620px){.tb-card{width:100%!important}.tb-pad{padding-left:22px!important;padding-right:22px!important}.tb-big{font-size:24px!important;letter-spacing:3px!important}.tb-hero img{width:100%!important;height:auto!important}}
 @media (prefers-color-scheme:dark){
 .tb-page{background:#0f0d0a!important}.tb-card{background:#1b1813!important;border-color:#3a342a!important}
 .tb-ink{color:#ece3cc!important}.tb-body{color:#d6ccb6!important}.tb-muted{color:#a39882!important}
@@ -65,16 +65,13 @@ ${sub ? `<p class="tb-body" style="margin:10px 0 0;font:15px/1.55 ${SANS};color:
 }
 
 export function codeBlock(code) {
-    const groups = code.split("-");
-    let index = 0;
-    const cells = groups.map((g, gi) => {
-        const chars = [...g].map((ch) => `<span class="tb-ch" style="animation-delay:${200 + (index++) * 55}ms">${esc(ch)}</span>`).join("");
-        const gap = gi < groups.length - 1 ? `<td class="tb-muted" style="padding:0 6px;font:600 22px ${MONO};color:${C.muted}" aria-hidden="true">-</td>` : "";
-        return `<td class="tb-cell tb-big" style="padding:14px 14px;border:1px solid ${C.rule};background:#ffffff;font:700 30px ${MONO};letter-spacing:4px;color:${C.ink};white-space:nowrap">${chars}</td>${gap}`;
-    }).join("");
+    const raw = code.replace(/-/g, "");
     return `<tr><td class="tb-pad" style="padding:22px 36px 6px">
-<table role="presentation" cellpadding="0" cellspacing="0" aria-label="Access code ${esc(code)}"><tr>${cells}</tr></table>
-<p class="tb-muted" style="margin:10px 0 0;font:12px ${SANS};color:${C.muted}">Type it with or without the dashes. Letters are not case sensitive.</p></td></tr>`;
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td class="tb-cell" align="center" style="padding:18px 12px;border:1px solid ${C.rule};background:#ffffff">
+<span class="tb-code tb-big" style="display:inline-block;font:700 30px ${MONO};letter-spacing:5px;color:${C.ink};white-space:nowrap;-webkit-user-select:all;user-select:all">${esc(raw)}</span>
+</td></tr></table>
+<p class="tb-muted" style="margin:10px 0 0;font:12px ${SANS};color:${C.muted}">Long-press the code to copy it, then paste it on the sign-in page.</p></td></tr>`;
 }
 
 export function meter({ fromLabel, untilLabel, percent, caption }) {

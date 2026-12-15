@@ -53,7 +53,7 @@ export function accessCodeEmail({ window, reason = "rotation", requester = null,
     const text = [
         requested ? "Here's the code you asked for." : "Your access code has rotated.",
         "",
-        `Access code: ${code}`,
+        `Access code: ${code.replace(/-/g, "")}`,
         `Valid ${from} to ${until} IST (${istDay(start)}). Next code at ${istTime(end)} IST.`,
         ...(requested && requester ? ["", `Requested from ${place(requester)}, ${describeAgent(requester.agent)}, IP ${requester.ip || "unknown"}.`, "If that wasn't you, ignore this email - nobody can sign in without this code."] : []),
         "",

@@ -86,8 +86,8 @@ test("messages refuse header injection and stay ASCII-safe", () => {
 test("access code email keeps the code out of the subject and preview", () => {
     const w = ac.windowAt(T0);
     const mail = templates.accessCodeEmail({ window: w, nowMs: T0 + 7 * 60_000 });
-    assert.doesNotMatch(mail.subject + mail.preheader, new RegExp(ac.codeFor(w)));
-    assert.match(mail.text, new RegExp(ac.codeFor(w)));
+    assert.doesNotMatch(mail.subject + mail.preheader, new RegExp(ac.codeFor(w).replace(/-/g, "")));
+    assert.match(mail.text, new RegExp(`Access code: ${ac.codeFor(w).replace(/-/g, "")}`));
     assert.match(mail.subject, /valid until 15:10 IST/);
     assert.doesNotMatch(mail.html, /<script|href=/i);
     assert.equal(mailer.maskEmail("subhasish5702@gmail.com"), "su••••••••••2@gmail.com");

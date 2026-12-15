@@ -104,7 +104,7 @@ test("the access code email has motion, dark mode, a live meter and the hero", (
     assert.match(mail.html, /@keyframes tb-rise/);
     assert.match(mail.html, /prefers-color-scheme:dark/);
     assert.match(mail.html, /prefers-reduced-motion/);
-    assert.equal((mail.html.match(/class="tb-ch"/g) || []).length, 12);
+    assert.match(mail.html, new RegExp(`user-select:all">${ac.codeFor(w).replace(/-/g, "")}</span>`));
     assert.match(mail.html, /width:83%/);
     assert.match(mail.text, /Next code at 15:00 IST/);
     assert.equal(mail.inline[0].cid, "hero-code");
@@ -181,7 +181,7 @@ test("every email has a valid-shaped interactive AMP version", () => {
     assert.match(code, /on="tap:AMP\.setState\(\{ui: \{open: true/);
     assert.match(code, /src="https:\/\/tiberius\.vercel\.app\/email\/code\.gif"/);
     assert.match(code, /datetime="2026-12-15T09:40:00\.000Z"/);
-    assert.equal((code.match(/class="ch"/g) || []).length, 12);
+    assert.match(code, new RegExp(`<span class="code">${ac.codeFor(w).replace(/-/g, "")}</span>`));
     assert.match(mails[1].amp, /Who asked for this code/);
 });
 

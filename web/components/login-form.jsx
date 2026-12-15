@@ -5,7 +5,9 @@ import BrandMark from "./brand-mark";
 import ThemeSwitch from "./theme-switch";
 
 function formatCode(value) {
-    const clean = value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 12);
+    const upper = value.toUpperCase();
+    const found = upper.replace(/[\s-]/g, "").match(/[0-9A-HJKMNP-TV-Z]{12}/g);
+    const clean = found && upper.replace(/[^0-9A-Z]/g, "").length > 12 ? found[found.length - 1] : upper.replace(/[^0-9A-Z]/g, "").slice(0, 12);
     return clean.match(/.{1,4}/g)?.join("-") ?? "";
 }
 
@@ -78,7 +80,7 @@ export default function LoginForm({ totp = false, inbox = "your inbox" }) {
         <p className="muted">Enter the access code from the latest tiberius email to {inbox}. A new code arrives every 30 minutes.</p>
         <label htmlFor="access-code">Access code</label>
         <input id="access-code" className="login-code" inputMode="text" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false}
-          placeholder="XXXX-XXXX-XXXX" value={code} onChange={(event) => setCode(formatCode(event.target.value))} maxLength={14} required autoFocus
+          placeholder="XXXX-XXXX-XXXX" value={code} onChange={(event) => setCode(formatCode(event.target.value))} required autoFocus
           aria-describedby="code-help"/>
         <p id="code-help" className="login-help">Twelve letters and numbers. Dashes are optional.</p>
         {totp && <>

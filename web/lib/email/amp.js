@@ -22,14 +22,11 @@ h1{margin:16px 0 0;font-family:Georgia,'Times New Roman',serif;font-weight:600;f
 .vault{position:relative;margin-top:22px;border:1px solid #ddd3bd;background:#ffffff;padding:18px 16px 16px;overflow:hidden}
 .groups{display:flex;align-items:center;justify-content:center;transform:scale(1);transform-origin:50% 50%;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
 .vault.big .groups{transform:scale(1.18)}
-.group{display:flex;padding:8px 10px;border:1px solid #ddd3bd;background:#fbf8f0;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
-.group:hover{transform:translateY(-3px)}
-.dash{padding:0 8px;color:#6b6252;font-family:Menlo,Consolas,monospace;font-size:22px}
-.ch{display:inline-block;width:22px;text-align:center;font-family:Menlo,Consolas,'Courier New',monospace;font-weight:700;font-size:30px;color:#1d1a14;opacity:0;transform:translateY(16px) scale(.85);transition:opacity .4s ease,transform .6s cubic-bezier(.2,.8,.2,1)}
-.vault.open .ch{opacity:1;transform:translateY(0) scale(1)}
+.code{display:inline-block;font-family:Menlo,Consolas,'Courier New',monospace;font-weight:700;font-size:30px;letter-spacing:5px;color:#1d1a14;white-space:nowrap;opacity:0;transform:translateY(16px) scale(.9);transition:opacity .45s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+.vault.open .code{opacity:1;transform:translateY(0) scale(1)}
 .cover{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fbf8f0;opacity:1;visibility:visible;transition:opacity .35s ease,visibility .35s ease}
 .vault.open .cover{opacity:0;visibility:hidden}
-.dots{font-family:Menlo,Consolas,monospace;font-size:26px;letter-spacing:4px;color:#b9ad93}
+.dots{font-family:Menlo,Consolas,monospace;font-size:26px;letter-spacing:5px;color:#b9ad93}
 .reveal{margin-top:10px;padding:10px 18px;border:0;background:#1d1a14;color:#fbf8f0;font-size:14px;font-weight:600;cursor:pointer;transition:transform .2s ease,opacity .2s ease}
 .reveal:hover{transform:translateY(-2px)}
 .tools{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:#6b6252}
@@ -56,7 +53,7 @@ amp-accordion h4:hover{color:#b87d1c}
 .row b{flex:1;font-weight:500;color:#1d1a14}
 .warn{margin-top:20px;padding:12px 16px;border-left:3px solid #b4472f;background:#f4eee0;font-size:13px;line-height:1.5;color:#3b352a}
 .foot{margin-top:22px;padding:14px 0 24px;border-top:1px solid #ddd3bd;font-size:12px;line-height:1.5;color:#6b6252}
-@media (max-width:600px){.pad{padding:0 20px}.ch{width:17px;font-size:23px}.dash{padding:0 4px}.group{padding:6px 6px}.vault.big .groups{transform:scale(1.08)}}`;
+@media (max-width:600px){.pad{padding:0 20px}.code{font-size:24px;letter-spacing:3px}.vault.big .groups{transform:scale(1.08)}}`;
 
 function head(extensions) {
     const scripts = extensions.map((name) => `<script async custom-element="${name}" src="https://cdn.ampproject.org/v0/${EXTENSIONS[name]}.js"></script>`).join("\n");
@@ -80,14 +77,13 @@ export function ampTop(eyebrow) {
 }
 
 export function ampVault(code) {
-    let i = 0;
-    const groups = code.split("-").map((g) => `<div class="group">${[...g].map((ch) => `<span class="ch" style="transition-delay:${(i++) * 45}ms">${esc(ch)}</span>`).join("")}</div>`);
+    const raw = code.replace(/-/g, "");
     return `<div id="vault" class="vault" [class]="'vault' + (ui.open ? ' open' : '') + (ui.big ? ' big' : '')">
-<div class="groups">${groups.join('<span class="dash">-</span>')}</div>
-<div class="cover"><div class="dots">•••• - •••• - ••••</div>
+<div class="groups"><span class="code">${esc(raw)}</span></div>
+<div class="cover"><div class="dots">••••••••••••</div>
 <button class="reveal" on="tap:AMP.setState({ui: {open: true, big: ui.big}})">Tap to reveal your code</button></div>
 </div>
-<div class="tools"><span [text]="ui.open ? 'Hidden from anyone looking over your shoulder until you tap.' : 'The code stays hidden until you tap.'">The code stays hidden until you tap.</span>
+<div class="tools"><span>Long-press the code to copy it.</span>
 <button class="chip" on="tap:AMP.setState({ui: {open: ui.open, big: !ui.big}})" [text]="ui.big ? 'Smaller' : 'Bigger'">Bigger</button></div>`;
 }
 
