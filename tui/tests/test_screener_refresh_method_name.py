@@ -5,7 +5,7 @@ import unittest
 
 class ScreenerRefreshMethodNameTest(unittest.TestCase):
     def test_screen_uses_refresh_data_not_widget_refresh(self):
-        source_path = Path(__file__).parents[1] / "app" / "screens" / "india_screener.py"
+        source_path = Path(__file__).parents[1] / "tiberius_terminal" / "screens" / "india_screener.py"
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
         screen = next(
             node for node in tree.body

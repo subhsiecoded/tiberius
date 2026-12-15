@@ -1,5 +1,5 @@
-from app.screens.advisor import footer_lines
-from app.widgets.command_bar import looks_like_question, parse_command
+from tiberius_terminal.screens.advisor import footer_lines
+from tiberius_terminal.widgets.command_bar import looks_like_question, parse_command
 
 
 def test_plain_language_routes_to_advisor():

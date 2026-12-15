@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from app.app import run
+from tiberius_terminal.cli import main
 
 if __name__ == "__main__":
-    run()
+    main()

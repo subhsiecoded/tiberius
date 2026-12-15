@@ -1,6 +1,6 @@
 import json
 
-from app import storage
+from tiberius_terminal import storage
 
 
 def test_load_watchlist_removes_command_labels_and_persists_clean_copy(tmp_path, monkeypatch):

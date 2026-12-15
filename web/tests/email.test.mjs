@@ -134,6 +134,7 @@ test("user agents become plain device names", () => {
     assert.equal(ua.describeAgent("Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36"), "Chrome 130 on Android");
     assert.equal(ua.describeAgent("Mozilla/5.0 (Windows NT 10.0) Chrome/131 Edg/131.0"), "Edge 131 on Windows");
     assert.equal(ua.describeAgent(""), "Unknown device");
+    assert.equal(ua.describeAgent("tiberius-terminal/2.0.0 (Windows; Python 3.13)"), "tiberius terminal app 2.0.0 on Windows");
 });
 
 const ALLOWED_TAGS = new Set(["html", "head", "meta", "script", "style", "body", "div", "span", "p", "b", "br", "h1", "h4", "button", "section",

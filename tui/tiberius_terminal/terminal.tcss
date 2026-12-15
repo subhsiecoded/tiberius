@@ -1,0 +1,213 @@
+Screen {
+    background: #15130e;
+    color: #ece3cc;
+}
+
+#banner {
+    height: 1;
+    background: #1d1a14;
+    color: #ece3cc;
+    padding: 0 1;
+}
+
+#views {
+    height: 1fr;
+}
+
+#ticker-tape {
+    height: 1;
+    background: #1d1a14;
+    color: #c9bfa8;
+}
+
+CommandBar {
+    height: 3;
+    background: #15130e;
+}
+
+#command-row {
+    height: 1;
+}
+
+#command-prompt {
+    width: 2;
+    color: #e0a33a;
+    text-style: bold;
+}
+
+#command-input {
+    border: none;
+    height: 1;
+    padding: 0;
+    background: #15130e;
+    color: #ece3cc;
+}
+
+#command-input:focus {
+    background: #1d1a14;
+}
+
+#command-output {
+    height: 2;
+    color: #8d8370;
+    padding: 0 0 0 2;
+}
+
+Footer {
+    background: #1d1a14;
+    color: #8d8370;
+}
+
+DataTable {
+    background: #15130e;
+    color: #ece3cc;
+    scrollbar-size-vertical: 1;
+}
+
+DataTable > .datatable--header {
+    background: #1d1a14;
+    color: #8d8370;
+    text-style: none;
+}
+
+DataTable > .datatable--cursor {
+    background: #3a2f19;
+    color: #ece3cc;
+}
+
+DataTable > .datatable--hover {
+    background: #221f18;
+}
+
+.section-title {
+    height: 1;
+    color: #8d8370;
+    padding: 0 1;
+}
+
+#terminal-view {
+    height: 1fr;
+}
+
+#watchlist-panel DataTable {
+    overflow-x: hidden;
+}
+
+#watchlist-panel {
+    width: 36;
+    border-right: solid #3a342a;
+}
+
+#watchlist-panel > #watchlist-title {
+    height: 1;
+    background: #1d1a14;
+    color: #8d8370;
+    padding: 0 1;
+}
+
+#center-panel {
+    width: 1fr;
+}
+
+#chart-header {
+    height: 2;
+    padding: 0 1;
+}
+
+#chart-body {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#indicators-row {
+    height: 1;
+    padding: 0 1;
+    color: #8d8370;
+}
+
+#side-panel {
+    width: 44;
+    border-left: solid #3a342a;
+    padding: 0 1;
+}
+
+#terminal-view.narrow #side-panel {
+    display: none;
+}
+
+#terminal-view.very-narrow #watchlist-panel {
+    display: none;
+}
+
+#board-view {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#board-indices {
+    height: auto;
+    min-height: 4;
+}
+
+#board-breadth {
+    height: 2;
+}
+
+#board-main {
+    height: 1fr;
+}
+
+#board-sectors {
+    width: 36;
+    border-right: solid #3a342a;
+    padding: 0 1 0 0;
+}
+
+#board-heatmap {
+    width: 1fr;
+    padding: 0 1;
+}
+
+#board-side {
+    width: 40;
+    border-left: solid #3a342a;
+    padding: 0 0 0 1;
+}
+
+#board-view.narrow #board-side {
+    display: none;
+}
+
+#board-view.very-narrow #board-sectors {
+    display: none;
+}
+
+#desk-view {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#desk-market {
+    height: auto;
+    max-height: 14;
+}
+
+#desk-head {
+    height: 2;
+}
+
+#desk-table {
+    height: 1fr;
+    min-height: 6;
+}
+
+#desk-detail {
+    height: auto;
+    max-height: 12;
+    border-top: solid #3a342a;
+    padding: 0 0;
+}
+
+.muted {
+    color: #8d8370;
+}

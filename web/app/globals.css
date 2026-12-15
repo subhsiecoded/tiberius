@@ -1018,3 +1018,13 @@ a:hover { text-decoration-color: currentColor; }
 .login-card .login-secondary { margin-top: 10px; padding: 0; border: 0; background: none; color: var(--paper-2); font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; align-self: flex-start; }
 .login-card .login-secondary:disabled { opacity: .6; }
 .login-card button[type=submit]:disabled { cursor: not-allowed; }
+
+.login-terminal { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--paper-3); font-size: 13px; }
+.login-terminal summary { cursor: pointer; color: var(--paper-2); list-style: none; }
+.login-terminal summary::-webkit-details-marker { display: none; }
+.login-terminal summary::before { content: "›"; display: inline-block; width: 14px; color: var(--paper-3); transition: transform .15s ease; }
+.login-terminal[open] summary::before { transform: rotate(90deg); }
+.login-terminal p { margin: 10px 0 12px; }
+.login-terminal span { display: block; margin: 10px 0 4px; font-size: 12px; }
+.login-command { display: block; padding: 9px 12px; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--ink-1); color: var(--paper); font-family: var(--font-mono); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+@media (prefers-reduced-motion: reduce) { .login-terminal summary::before { transition: none; } }

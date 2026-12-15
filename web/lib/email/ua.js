@@ -24,6 +24,9 @@ export function describeAgent(agent) {
     const ua = String(agent || "");
     if (!ua)
         return "Unknown device";
+    const terminal = ua.match(/^tiberius-terminal\/([\w.]+) \(([^;)]+)/);
+    if (terminal)
+        return `tiberius terminal app ${terminal[1]} on ${terminal[2]}`;
     if (/curl|wget|python|httpx|node-fetch|axios|Go-http|java\//i.test(ua))
         return `Script or command-line tool (${ua.slice(0, 40)})`;
     const browser = BROWSERS.find(([re]) => re.test(ua));

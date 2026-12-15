@@ -18,7 +18,10 @@ const nextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] }
+      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
+      { source: "/terminal/install.ps1", headers: [{ key: "Content-Type", value: "text/plain; charset=utf-8" }, { key: "Cache-Control", value: "no-cache" }] },
+      { source: "/terminal/install.sh", headers: [{ key: "Content-Type", value: "text/plain; charset=utf-8" }, { key: "Cache-Control", value: "no-cache" }] },
+      { source: "/terminal/latest.json", headers: [{ key: "Cache-Control", value: "no-cache" }] }
     ];
   }
 };

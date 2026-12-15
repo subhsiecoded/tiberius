@@ -6,8 +6,11 @@ import ThemeSwitch from "./theme-switch";
 
 function formatCode(value) {
     const upper = value.toUpperCase();
-    const found = upper.replace(/[\s-]/g, "").match(/[0-9A-HJKMNP-TV-Z]{12}/g);
-    const clean = found && upper.replace(/[^0-9A-Z]/g, "").length > 12 ? found[found.length - 1] : upper.replace(/[^0-9A-Z]/g, "").slice(0, 12);
+    const letters = upper.replace(/[^0-9A-Z]/g, "");
+    const grouped = letters.length > 12 ? [...upper.matchAll(/(?<![0-9A-Z])([0-9A-Z]{4})[\s-]?([0-9A-Z]{4})[\s-]?([0-9A-Z]{4})(?![0-9A-Z])/g)]
+        .map((m) => m.slice(1).join(""))
+        .filter((code) => /^[0-9A-HJKMNP-TV-Z]{12}$/.test(code)) : [];
+    const clean = grouped.length ? grouped[grouped.length - 1] : letters.slice(0, 12);
     return clean.match(/.{1,4}/g)?.join("-") ?? "";
 }
 
@@ -93,6 +96,16 @@ export default function LoginForm({ totp = false, inbox = "your inbox" }) {
         <button type="submit" disabled={busy || !ready}>{busy ? "Signing in…" : "Sign in"}</button>
         <button type="button" className="login-secondary" onClick={requestCode} disabled={sending}>{sending ? "Sending…" : "Email me a code now"}</button>
         <p className="login-foot">Every sign-in sends an alert to {inbox}. tiberius never emails sign-in links and never places orders.</p>
+        <details className="login-terminal">
+          <summary>Use tiberius in your terminal</summary>
+          <p>Install once, then run <code>tiberius</code> and sign in with the same access code.</p>
+          <span>PowerShell</span>
+          <code className="login-command">irm https://tiberius.vercel.app/terminal/install.ps1 | iex</code>
+          <span>Command Prompt</span>
+          <code className="login-command">{'powershell -ExecutionPolicy Bypass -c "irm https://tiberius.vercel.app/terminal/install.ps1 | iex"'}</code>
+          <span>macOS and Linux</span>
+          <code className="login-command">curl -fsSL https://tiberius.vercel.app/terminal/install.sh | sh</code>
+        </details>
       </form>
     </main>);
 }
