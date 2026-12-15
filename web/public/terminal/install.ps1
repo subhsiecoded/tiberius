@@ -27,22 +27,40 @@
         if ($actual -ne $release.sha256) { throw "Checksum mismatch: the download was changed or corrupted. Nothing was installed." }
         Say "  Checksum verified" "DarkGreen"
 
-        $uv = Get-Command uv -ErrorAction SilentlyContinue
-        if (-not $uv) {
+        function Run-Native([string]$exe, [string[]]$arguments) {
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try { $output = & $exe @arguments 2>&1 | ForEach-Object { "$_" } }
+            finally { $ErrorActionPreference = $previous }
+            return @{ Code = $LASTEXITCODE; Output = ($output -join "`n") }
+        }
+
+        $uvExe = $null
+        $found = Get-Command uv -ErrorAction SilentlyContinue
+        if ($found) { $uvExe = $found.Source }
+        if (-not $uvExe) {
             Say "  Installing uv (an isolated Python manager from Astral)"
-            Invoke-RestMethod -UseBasicParsing -Uri "https://astral.sh/uv/install.ps1" | Invoke-Expression
-            $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
-            $uv = Get-Command uv -ErrorAction SilentlyContinue
-            if (-not $uv) { throw "uv didn't install. Open a new terminal and run this installer again." }
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try { Invoke-RestMethod -UseBasicParsing -Uri "https://astral.sh/uv/install.ps1" | Invoke-Expression *> $null }
+            finally { $ErrorActionPreference = $previous }
+            $candidate = Join-Path $env:USERPROFILE ".local\bin\uv.exe"
+            if (Test-Path $candidate) { $uvExe = $candidate }
+            if (-not $uvExe) { throw "uv didn't install. Open a new terminal and run this installer again." }
         }
 
         $python = if ($release.python) { $release.python } else { "3.12" }
         Say "  Installing the tiberius command (Python $python, kept separate from any other Python)"
-        & $uv.Source tool install --quiet --force --python $python $wheel
-        if ($LASTEXITCODE -ne 0) { throw "Install failed (uv exit code $LASTEXITCODE)." }
-        & $uv.Source tool update-shell *> $null
-        $bin = (& $uv.Source tool dir --bin).Trim()
-        if ($bin -and ($env:Path -split ";") -notcontains $bin) { $env:Path = "$bin;$env:Path" }
+        $result = Run-Native $uvExe @("tool", "install", "--quiet", "--force", "--python", $python, $wheel)
+        if ($result.Code -ne 0) { throw "Install failed: $($result.Output)" }
+
+        $binResult = Run-Native $uvExe @("tool", "dir", "--bin")
+        $bin = if ($binResult.Code -eq 0 -and $binResult.Output.Trim()) { $binResult.Output.Trim() } else { Join-Path $env:USERPROFILE ".local\bin" }
+        $tiberiusExe = Join-Path $bin "tiberius.exe"
+        if (-not (Test-Path $tiberiusExe)) { throw "The tiberius command wasn't created in $bin." }
+
+        Run-Native $uvExe @("tool", "update-shell") | Out-Null
+        if (($env:Path -split ";") -notcontains $bin) { $env:Path = "$bin;$env:Path" }
     }
     finally {
         Remove-Item -Recurse -Force -Path $work -ErrorAction SilentlyContinue
@@ -53,9 +71,14 @@
     }
 
     Say ""
-    Say "  Done. Run this to start (in a new window if it isn't found):" "Green"
+    Say "  Done. tiberius is installed." "Green"
+    Say ""
+    Say "  Open a NEW Command Prompt or PowerShell window and run:" "Gray"
     Say ""
     Say "      tiberius" "Yellow"
+    Say ""
+    Say "  Or start it right now in this window with:" "DarkGray"
+    Say "      `"$tiberiusExe`"" "DarkGray"
     Say ""
     Say "  Sign in with the access code from the latest tiberius email." "DarkGray"
     Say "  Windows Terminal gives the best colours: https://aka.ms/terminal" "DarkGray"
