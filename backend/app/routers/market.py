@@ -181,6 +181,26 @@ async def get_indicators(
     return {"symbol": symbol, "interval": interval, **indicators.compute_all(closes)}
 
 
+@router.get("/stock/{symbol}")
+@limiter.limit("30/minute")
+async def get_stock_detail(request: Request, symbol: str) -> dict:
+    from app.services.stock_detail import stock_detail
+
+    symbol = normalize_symbol(symbol)
+    if symbol is None:
+        raise HTTPException(status_code=422, detail="Invalid ticker symbol (command labels are not market symbols)")
+    registry.touch_rest_interest(symbol)
+    quote = None
+    try:
+        quote = (await _live([symbol])).get(symbol)
+    except HTTPException:
+        quote = None
+    detail = await stock_detail(symbol, quote=json.loads(Quote(**quote).model_dump_json()) if quote else None)
+    if not quote and not detail.get("stats") and not detail.get("profile"):
+        raise HTTPException(status_code=404, detail=f"No data found for '{symbol}'")
+    return detail
+
+
 @router.get("/news/{symbol}")
 @limiter.limit("30/minute")
 async def get_news(request: Request, symbol: str) -> dict:

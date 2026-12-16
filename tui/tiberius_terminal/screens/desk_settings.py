@@ -18,13 +18,13 @@ class DeskSettingsScreen(ModalScreen[dict | None]):
 
     DEFAULT_CSS = """
     DeskSettingsScreen { align: center middle; background: #000000 60%; }
-    #settings-card { width: 60; height: auto; padding: 1 2; border: round #3a342a; background: #1b1813; }
-    #settings-title { color: #ece3cc; text-style: bold; margin-bottom: 1; }
-    .settings-label { color: #8d8370; height: 1; }
+    #settings-card { width: 60; height: auto; padding: 1 2; border: round #2b2b2b; background: #0c0c0c; }
+    #settings-title { color: #e8e8e8; text-style: bold; margin-bottom: 1; }
+    .settings-label { color: #8a8a8a; height: 1; }
     #settings-card Input, #settings-card Select { margin-bottom: 1; }
-    #settings-error { color: #d0644f; height: auto; }
+    #settings-error { color: #ff4d4d; height: auto; }
     #settings-buttons { height: 3; }
-    #settings-save { background: #e0a33a; color: #15130e; border: none; margin-right: 2; }
+    #settings-save { background: #ffa028; color: #000000; border: none; margin-right: 2; }
     """
 
     def __init__(self, settings: dict):

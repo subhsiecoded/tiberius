@@ -26,6 +26,7 @@ from .widgets.chart import ChartPanel
 from .widgets.command_bar import CommandBar, looks_like_question
 from .widgets.desk import DeskView
 from .widgets.side_panel import SidePanel
+from .widgets.stock import RANGES, StockView
 from .widgets.ticker_tape import TickerTape
 from .widgets.watchlist import WatchlistPanel
 
@@ -33,32 +34,32 @@ NARROW_WIDTH = 110
 VERY_NARROW_WIDTH = 70
 THEME = Theme(
     name="tiberius",
-    primary="#e0a33a",
-    secondary="#c9bfa8",
-    accent="#e0a33a",
-    warning="#e0a33a",
-    error="#d0644f",
-    success="#6fae84",
-    foreground="#ece3cc",
-    background="#15130e",
-    surface="#1d1a14",
-    panel="#221f18",
+    primary="#ffa028",
+    secondary="#c4c4c4",
+    accent="#ffa028",
+    warning="#ffa028",
+    error="#ff4d4d",
+    success="#2ee07a",
+    foreground="#e8e8e8",
+    background="#000000",
+    surface="#101010",
+    panel="#161616",
     dark=True,
     variables={
-        "block-cursor-background": "#3a2f19",
-        "block-cursor-foreground": "#ece3cc",
-        "footer-key-foreground": "#e0a33a",
-        "footer-description-foreground": "#8d8370",
-        "input-selection-background": "#e0a33a 35%",
-        "scrollbar": "#3a342a",
-        "scrollbar-hover": "#5c5446",
-        "scrollbar-active": "#e0a33a",
-        "scrollbar-background": "#15130e",
-        "scrollbar-corner-color": "#15130e",
-        "markdown-h1-color": "#ece3cc",
-        "markdown-h2-color": "#ece3cc",
-        "markdown-h3-color": "#e0a33a",
-        "link-color": "#e0a33a",
+        "block-cursor-background": "#3d2600",
+        "block-cursor-foreground": "#e8e8e8",
+        "footer-key-foreground": "#ffa028",
+        "footer-description-foreground": "#8a8a8a",
+        "input-selection-background": "#ffa028 35%",
+        "scrollbar": "#2b2b2b",
+        "scrollbar-hover": "#4a4a4a",
+        "scrollbar-active": "#ffa028",
+        "scrollbar-background": "#000000",
+        "scrollbar-corner-color": "#000000",
+        "markdown-h1-color": "#e8e8e8",
+        "markdown-h2-color": "#e8e8e8",
+        "markdown-h3-color": "#ffa028",
+        "link-color": "#ffa028",
     },
 )
 DESK_DEFAULTS = {"horizon": "intraday", "capital": 100000.0, "risk_pct": 1.0, "appetite": "medium", "max_positions": 5}
@@ -89,10 +90,11 @@ class TiberiusApp(App):
     ENABLE_COMMAND_PALETTE = False
 
     BINDINGS = [
-        Binding("f1", "view('board')", "Board"),
+        Binding("f1", "view('board')", "Market"),
         Binding("f2", "view('desk')", "Advisor"),
-        Binding("f3", "view('terminal')", "Terminal"),
+        Binding("f3", "view('terminal')", "Charts"),
         Binding("f4", "ai", "AI"),
+        Binding("f5", "view('stock')", "Stock"),
         Binding("slash", "focus_command", "Command"),
         Binding("question_mark", "help", "Help"),
         Binding("ctrl+r", "refresh_all", "Refresh"),
@@ -111,6 +113,7 @@ class TiberiusApp(App):
         self.chat_history: list[dict] = []
         self.desk_settings = {**DESK_DEFAULTS, **storage.load_desk()}
         self.view = "board"
+        self.stock_symbol = ""
         self.poller = Poller()
         self.tick_stream: TickStream | None = None
         self._ws_task: asyncio.Task | None = None
@@ -129,6 +132,7 @@ class TiberiusApp(App):
                 yield WatchlistPanel(self.watched)
                 yield ChartPanel()
                 yield SidePanel()
+            yield StockView()
         yield TickerTape()
         yield CommandBar()
         yield Footer()
@@ -186,7 +190,8 @@ class TiberiusApp(App):
 
     def stream_symbols(self) -> list[str]:
         ideas = [i.get("symbol") for i in self._main(DeskView).ideas]
-        return list(dict.fromkeys(_clean_symbols([*self.watched, self.selected, *[s for s in ideas if s]])))[:60]
+        extra = [self.stock_symbol] if self.stock_symbol else []
+        return list(dict.fromkeys(_clean_symbols([*extra, *self.watched, self.selected, *[s for s in ideas if s]])))[:60]
 
     def start_stream(self) -> None:
         self.stop_stream()
@@ -212,14 +217,15 @@ class TiberiusApp(App):
             await self.session.close()
 
     def on_resize(self, event: events.Resize) -> None:
-        width = event.size.width
-        for selector in ("#terminal-view", "#board-view"):
+        width, height = event.size.width, event.size.height
+        for selector in ("#terminal-view", "#board-view", "#stock-view"):
             try:
                 node = self._main(selector)
             except Exception:
                 continue
-            node.set_class(width < NARROW_WIDTH, "narrow")
-            node.set_class(width < VERY_NARROW_WIDTH, "very-narrow")
+            node.set_class(width < (150 if selector == "#stock-view" else NARROW_WIDTH), "narrow")
+            node.set_class(width < (100 if selector == "#stock-view" else VERY_NARROW_WIDTH), "very-narrow")
+            node.set_class(height < 36, "short")
 
     def _scheduler(self) -> None:
         if not self.started or self.signing_in:
@@ -240,10 +246,18 @@ class TiberiusApp(App):
         if self.view == "terminal" and self.poller.due("chart", 15 if is_open else 90, now):
             self.poller.start("chart", now)
             self.run_worker(self._poll_chart(), group="chart")
-        state_every = (15 if is_open else 120) if self.view == "desk" else 300
+        state_every = (15 if is_open else 120) if self.view in ("desk", "board") else 300
         if self.poller.due("state", state_every, now):
             self.poller.start("state", now)
             self.run_worker(self._poll_state(), group="state")
+        if self.view == "stock" and self.stock_symbol:
+            label = self._main(StockView).range_label
+            if self.poller.due("stock-chart", (10 if label in ("1D", "5D") else 120) if is_open else 300, now):
+                self.poller.start("stock-chart", now)
+                self.run_worker(self._poll_stock_chart(), group="stock-chart")
+            if self.poller.due("stock", 120 if is_open else 600, now):
+                self.poller.start("stock", now)
+                self.run_worker(self._poll_stock(), group="stock")
         desk = self._main(DeskView)
         desk_every = (60 if self.desk_settings["horizon"] == "intraday" and session == "open" else 600)
         if self.view == "desk" and (desk.data is None or self.poller.due("desk", desk_every, now)) and "desk" not in self.poller.busy:
@@ -259,6 +273,8 @@ class TiberiusApp(App):
                 self.feedback(f"[{name}] {exc}")
             elif name == "board":
                 self._main(BoardView).show_error(str(exc))
+            elif name == "stock":
+                self.feedback(f"[{display_symbol(self.stock_symbol)}] {exc}")
         except Exception as exc:
             self.feedback(f"[{name}] {type(exc).__name__}: {exc}")
         finally:
@@ -286,7 +302,73 @@ class TiberiusApp(App):
         async def run():
             state = await self.api.market_state()
             self._main(DeskView).set_state(state)
+            self._main(BoardView).set_state(state)
         await self._guard("state", run())
+
+    async def _poll_stock(self) -> None:
+        symbol = self.stock_symbol
+
+        async def run():
+            detail = await self.api.stock_detail(symbol)
+            if detail.get("quote"):
+                self._merge_quote(detail["quote"])
+            self._main(StockView).set_detail(symbol, detail)
+        await self._guard("stock", run())
+
+    async def _poll_stock_chart(self) -> None:
+        view = self._main(StockView)
+        symbol, label = self.stock_symbol, view.range_label
+
+        async def run():
+            candles = await self.api.get_candles(symbol, view.interval())
+            view.set_candles(symbol, label, candles)
+        await self._guard("stock-chart", run())
+
+    def open_stock(self, symbol: str) -> None:
+        valid = _clean_symbols([symbol])
+        if not valid:
+            self.feedback(f"'{symbol}' isn't a ticker - try 'search {symbol.lower()}'")
+            return
+        symbol = valid[0]
+        changed = symbol != self.stock_symbol
+        self.stock_symbol = symbol
+        view = self._main(StockView)
+        view.open(symbol)
+        if symbol in self.quotes:
+            view.set_quote(symbol, self.quotes[symbol])
+        self._main(Banner).stock_label = display_symbol(symbol)
+        if changed:
+            self.poller.reset("stock")
+            self.poller.reset("stock-chart")
+            self.resubscribe()
+        self.action_view("stock")
+
+    def action_des(self, symbol: str) -> None:
+        self.open_stock(symbol)
+
+    def on_click(self, event: events.Click) -> None:
+        meta = event.style.meta if event.style else {}
+        symbol = meta.get("symbol") if meta else None
+        if symbol:
+            event.stop()
+            self.open_stock(symbol)
+
+    async def on_stock_view_action(self, event: StockView.Action) -> None:
+        if event.action == "range":
+            self.poller.reset("stock-chart")
+            self._scheduler()
+        elif event.action == "watch":
+            await self._add_watchlist_symbols([event.symbol])
+        elif event.action == "chart":
+            await self.select_symbol(event.symbol)
+        elif event.action == "refresh":
+            self.poller.reset("stock")
+            self.poller.reset("stock-chart")
+            self._scheduler()
+            self.feedback(f"Refreshing {display_symbol(event.symbol)}…")
+        elif event.action == "ask":
+            self._open_advisor(f"Give me a full analysis of {display_symbol(event.symbol)} ({event.symbol}) right now: "
+                               "trend, valuation, key levels, risks, and whether it suits intraday, swing or long-term holding.")
 
     async def _refresh_chart(self) -> None:
         candles = await self.api.get_candles(self.selected, self.interval)
@@ -315,9 +397,16 @@ class TiberiusApp(App):
         if status.get("label"):
             self._main(Banner).market_label = f"Market {status['label'].lower()}" if not status["label"].lower().startswith("market") else status["label"]
         tape = self._main(TickerTape)
+        banner = self._main(Banner)
         for row in board.get("headline") or []:
             if row.get("ltp") is not None:
-                tape.push(display_symbol(row.get("symbol")), row["ltp"], (row.get("change_pct") or 0) >= 0)
+                tape.push(display_symbol(row.get("symbol")), row["ltp"], (row.get("change_pct") or 0) >= 0, row.get("change_pct"))
+                if row.get("symbol") == "^NSEI":
+                    banner.nifty = (row["ltp"], row.get("change_pct") or 0.0)
+        for row in board.get("global") or []:
+            if row.get("ltp") is not None:
+                tape.push(str(row.get("label") or display_symbol(row.get("symbol"))).upper(), row["ltp"], (row.get("change_pct") or 0) >= 0,
+                          row.get("change_pct"))
 
     def _merge_quote(self, tick: dict) -> None:
         valid = _clean_symbols([tick.get("symbol") or ""])
@@ -329,15 +418,21 @@ class TiberiusApp(App):
         ltp, change_pct = merged.get("ltp"), merged.get("change_pct")
         if ltp is not None:
             if symbol in self.watched:
-                chg = Text(f"{change_pct:+.2f}%", style="#6fae84" if change_pct >= 0 else "#d0644f") if change_pct is not None else Text("-")
+                chg = Text(f"{change_pct:+.2f}%", style="#2ee07a" if change_pct >= 0 else "#ff4d4d") if change_pct is not None else Text("-")
                 self._main(WatchlistPanel).update_quote(symbol, f"{ltp:,.2f}", chg)
-                self._main(TickerTape).push(display_symbol(symbol), ltp, (change_pct or 0) >= 0)
+                self._main(TickerTape).push(display_symbol(symbol), ltp, (change_pct or 0) >= 0, change_pct)
         if symbol == self.selected:
             self._main(SidePanel).refresh_if_topbook(symbol, merged)
+        if symbol == self.stock_symbol:
+            self._main(StockView).set_quote(symbol, merged)
 
     def action_view(self, view: str) -> None:
         self.view = view
-        self._main("#views", ContentSwitcher).current = {"board": "board-view", "desk": "desk-view", "terminal": "terminal-view"}[view]
+        if view == "stock" and not self.stock_symbol:
+            self.open_stock(self.selected or "^NSEI")
+            return
+        self._main("#views", ContentSwitcher).current = {"board": "board-view", "desk": "desk-view", "terminal": "terminal-view",
+                                                         "stock": "stock-view"}[view]
         self._main(Banner).view = view
         if view == "desk":
             self._main(DeskView).query_one("#desk-table").focus()
@@ -349,6 +444,9 @@ class TiberiusApp(App):
         elif view == "board":
             self.set_focus(None)
             self.poller.reset("board")
+            self.poller.reset("state")
+        elif view == "stock":
+            self._main(StockView).focus()
         self._scheduler()
 
     def action_ai(self) -> None:
@@ -621,11 +719,18 @@ class TiberiusApp(App):
             self._main(WatchlistPanel).set_symbols(self.watched)
             self.resubscribe()
             bar.set_feedback(f"Removed {', '.join(args)}")
-        elif verb in ("select", "sel"):
+        elif verb in ("select", "sel", "des", "stock", "quote"):
+            if args:
+                symbol = await self.resolve_symbol(args[0])
+                self.open_stock(symbol)
+                bar.set_feedback(f"{display_symbol(symbol)}: 1-6 chart range · w watch · a ask AI · c full chart")
+        elif verb in ("chart", "cht", "gp"):
             if args:
                 symbol = await self.resolve_symbol(args[0])
                 if await self.select_symbol(symbol):
-                    bar.set_feedback(f"→ {display_symbol(self.selected)}")
+                    bar.set_feedback(f"Charting {display_symbol(self.selected)}")
+            else:
+                self.action_view("terminal")
         elif verb in ("search", "find"):
             query = " ".join(args)
             results = await self.api.search(query) if query else []

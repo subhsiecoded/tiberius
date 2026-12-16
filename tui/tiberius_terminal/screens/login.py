@@ -25,23 +25,23 @@ class LoginScreen(Screen[bool]):
     ]
 
     DEFAULT_CSS = """
-    LoginScreen { align: center middle; background: #15130e; }
-    #login-card { width: 64; height: auto; padding: 1 3; border: round #3a342a; background: #1b1813; }
-    #login-mark { height: 5; color: #e0a33a; }
-    #login-brand { height: 1; color: #ece3cc; text-style: bold; }
-    #login-site { height: 1; color: #8d8370; margin-bottom: 1; }
-    #login-help { height: auto; color: #c9bfa8; margin-bottom: 1; }
-    .login-label { height: 1; color: #8d8370; }
-    #login-code, #login-otp { margin-bottom: 1; background: #15130e; border: tall #3a342a; color: #ece3cc; }
-    #login-code:focus, #login-otp:focus { border: tall #e0a33a; }
+    LoginScreen { align: center middle; background: #000000; }
+    #login-card { width: 64; height: auto; padding: 1 3; border: round #2b2b2b; background: #0c0c0c; }
+    #login-mark { height: 5; color: #ffa028; }
+    #login-brand { height: 1; color: #e8e8e8; text-style: bold; }
+    #login-site { height: 1; color: #8a8a8a; margin-bottom: 1; }
+    #login-help { height: auto; color: #c4c4c4; margin-bottom: 1; }
+    .login-label { height: 1; color: #8a8a8a; }
+    #login-code, #login-otp { margin-bottom: 1; background: #000000; border: tall #2b2b2b; color: #e8e8e8; }
+    #login-code:focus, #login-otp:focus { border: tall #ffa028; }
     #login-buttons { height: 3; }
-    #login-buttons Button { height: 3; border: tall #3a342a; text-style: bold; }
-    #login-submit { background: #e0a33a; color: #15130e; border: tall #e0a33a; margin-right: 2; min-width: 14; }
-    #login-submit:hover { background: #f0b54a; }
-    #login-email { background: #1b1813; color: #ece3cc; min-width: 22; }
-    #login-email:hover { border: tall #e0a33a; }
+    #login-buttons Button { height: 3; border: tall #2b2b2b; text-style: bold; }
+    #login-submit { background: #ffa028; color: #000000; border: tall #ffa028; margin-right: 2; min-width: 14; }
+    #login-submit:hover { background: #ffb84d; }
+    #login-email { background: #0c0c0c; color: #e8e8e8; min-width: 22; }
+    #login-email:hover { border: tall #ffa028; }
     #login-status { height: auto; margin-top: 1; }
-    #login-foot { height: auto; color: #5c5446; margin-top: 1; }
+    #login-foot { height: auto; color: #4a4a4a; margin-top: 1; }
     """
 
     def __init__(self, session: SiteSession):

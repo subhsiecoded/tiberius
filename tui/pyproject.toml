@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tiberius-terminal"
-version = "2.0.0"
+version = "2.1.0"
 description = "tiberius in your terminal: live Indian market board, advisor desk, charts and AI"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -17,7 +17,7 @@ function isAllowed(parts) {
         return true;
     if (path === "instruments/search" || path === "instruments/india")
         return true;
-    if (/^market\/(quote|candles|indicators|news)\/[A-Za-z0-9.^=_-]{1,32}(\/staleness)?$/.test(path))
+    if (/^market\/(quote|candles|indicators|news|stock)\/[A-Za-z0-9.^=_-]{1,32}(\/staleness)?$/.test(path))
         return true;
     if (path === "ai/suggest" || path === "ai/status" || path === "ai/advisor" || path === "ai/market-state")
         return true;

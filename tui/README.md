@@ -1,6 +1,6 @@
 # tiberius terminal
 
-tiberius in your terminal: the live market board, the advisor desk, charts with a live quote panel and tiberius AI, streaming in real time just like the website. It runs in Windows Terminal, PowerShell, cmd, macOS Terminal, iTerm and any Linux terminal.
+tiberius in your terminal: a live market monitor, full stock pages, the advisor desk, charts and tiberius AI, streaming in real time just like the website. It runs in Windows Terminal, PowerShell, cmd, macOS Terminal, iTerm and any Linux terminal.
 
 ## Install
 
@@ -28,6 +28,8 @@ The installer sets up an isolated Python if you don't have one, checks the packa
 tiberius
 ```
 
+To update, run the same install command again.
+
 ## Sign in
 
 tiberius asks for the same access code the website uses. Open the latest tiberius email, copy the code and paste it into the box (dashes and spaces are fine, and you can paste the whole email line). Press Ctrl+E to have a fresh code emailed. If the site has an authenticator code turned on, a second box appears for it.
@@ -38,14 +40,17 @@ Your session lasts as long as a website session and is stored only on your compu
 
 | Key | View |
 |---|---|
-| F1 | Board: indices, NSE and Nifty 50 breadth, sectors, Nifty 50 heatmap by industry, gainers, losers, most traded, global cues |
-| F2 | Advisor: the whole-market read (regime score, components, rotation, what to do) and trade ideas for intraday, swing, positional and long term, each tracked live against its entry, stop and targets |
-| F3 | Terminal: watchlist, chart with indicators, live quote panel with market depth |
+| F1 | Market: indices with day ranges, market pulse (regime, breadth, 52-week highs and lows, PCR, max pain, option walls, FII/DII flows), sectors and Nifty 500 industries, Nifty 50 heatmap, movers, world markets and news. Prices flash green or red as they tick |
+| F2 | Advisor: the whole-market read and trade ideas for intraday, swing, positional and long term, each tracked live against its entry, stop and targets |
+| F3 | Charts: watchlist, price chart with volume, live quote with market depth |
 | F4 | tiberius AI chat, with the steps it took while it thinks |
+| F5 | Stock: the full page for a stock (see below) |
 | / | Command bar |
 | ? | Help |
 | Ctrl+R | Refresh everything |
 | Ctrl+Q | Quit |
+
+Type any stock (`RELIANCE`, `TCS`, `HDFCBANK`) or click its name anywhere on the board to open its full page: live price, day and 52-week ranges, quote and order book, returns from 1 day to 5 years, risk, chart for 1D 5D 1M 6M 1Y 5Y (keys 1 to 6) with volume, technicals (trend, RSI, MACD, moving averages, ATR, Bollinger bands, pivot levels), valuation, financials, analyst targets, results and dividend dates, industry peers, news and a company profile. On that page `w` adds it to your watchlist, `a` asks tiberius AI for a full analysis and `c` opens it in Charts.
 
 On the advisor desk: `i` `s` `p` `l` switch the holding period, `e` edits capital and risk, `r` rescans, Enter opens the idea's chart, `w` adds it to your watchlist and `a` asks tiberius AI about it.
 
@@ -53,7 +58,8 @@ On the advisor desk: `i` `s` `p` `l` switch the holding period, `e` edits capita
 
 | Command | Effect |
 |---|---|
-| `RELIANCE` | Open a stock (a bare ticker works) |
+| `RELIANCE` | Open a stock's full page (a bare ticker works) |
+| `chart TCS` | Chart a stock in the Charts view |
 | `add TCS INFY` / `rm TCS` | Edit the watchlist |
 | `interval 5m` | Chart resolution: 1m 5m 15m 1h 1d 1w |
 | `search tata` / `india reliance` | Find a ticker |
@@ -61,7 +67,7 @@ On the advisor desk: `i` `s` `p` `l` switch the holding period, `e` edits capita
 | `news` / `ipo` / `movers gainers` | Side panel views |
 | `ask <question>` or just type a question | tiberius AI |
 | `briefing` | Today's market briefing |
-| `board` / `advisor` / `terminal` | Switch views |
+| `board` / `advisor` / `chart` / `stock TCS` | Switch views |
 | `desk capital=2L risk=1 positions=5` | Advisor capital and risk |
 | `profile amount=2L sip=10k horizon=5 risk=medium` | Long-term investing profile for the AI |
 | `logout` | Sign out of this computer |

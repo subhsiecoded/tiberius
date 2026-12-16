@@ -38,6 +38,8 @@ class TickStream:
         self._ws = None
         self._stopped = False
         self._board = board
+        target = getattr(api, "target", None)
+        self.origin = target.site.rstrip("/") if target is not None and target.remote else None
         self.last_message = 0.0
         self.status = "connecting"
 
@@ -78,7 +80,7 @@ class TickStream:
             await self._set(on_status, "reconnecting" if backoff > 1.0 else "connecting")
             try:
                 url = stream_url(await self.api.ws_ticket())
-                async with connect(url, user_agent_header=config.USER_AGENT, open_timeout=12, ping_interval=20,
+                async with connect(url, origin=self.origin, user_agent_header=config.USER_AGENT, open_timeout=12, ping_interval=20,
                                    ping_timeout=20, close_timeout=3, max_size=2 ** 21) as ws:
                     self._ws = ws
                     self._subscribed = set()
@@ -118,7 +120,10 @@ class TickStream:
                 if code in FATAL_CLOSE:
                     await self._set(on_status, "blocked")
                     backoff = 300.0
-            except (InvalidStatus, InvalidURI, WebSocketException, OSError, ApiError, asyncio.TimeoutError):
+            except ApiError:
+                await self._set(on_status, "polling")
+                backoff = max(backoff, 30.0)
+            except (InvalidStatus, InvalidURI, WebSocketException, OSError, asyncio.TimeoutError):
                 pass
             finally:
                 self._ws = None

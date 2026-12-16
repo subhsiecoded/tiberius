@@ -12,12 +12,20 @@ ALIASES = {
     "BZ=F": "BRENT", "INR=X": "USD/INR", "USDINR=X": "USD/INR",
 }
 
-UP = "#6fae84"
-DOWN = "#d0644f"
-GOLD = "#e0a33a"
-PAPER = "#ece3cc"
-MUTED = "#8d8370"
-DIM = "#5c5446"
+UP = "#2ee07a"
+DOWN = "#ff4d4d"
+GOLD = "#ffa028"
+AMBER = GOLD
+PAPER = "#e8e8e8"
+WHITE = "#ffffff"
+MUTED = "#8a8a8a"
+DIM = "#4a4a4a"
+CYAN = "#5ccfe6"
+RULE = "#2b2b2b"
+PANEL = "#0a0a0a"
+UP_FLASH = "#0d5c2c"
+DOWN_FLASH = "#6e1212"
+FLASH_SECONDS = 0.9
 
 
 def display_symbol(symbol: str | None) -> str:
@@ -136,3 +144,89 @@ def bar(score, width: int = 20) -> tuple[str, str]:
     else:
         text = " " * (half - filled) + "█" * filled + " " * half
     return text, UP if value >= 0 else DOWN
+
+
+def heat(change, cap: float = 3.0) -> str:
+    try:
+        c = max(-cap, min(cap, float(change or 0)))
+    except (TypeError, ValueError):
+        c = 0.0
+    k = abs(c) / cap
+    if c >= 0:
+        r, g, b = int(0x12 + (0x0b - 0x12) * k), int(0x12 + (0x7a - 0x12) * k), int(0x12 + (0x3a - 0x12) * k)
+    else:
+        r, g, b = int(0x12 + (0x9c - 0x12) * k), int(0x12 + (0x16 - 0x12) * k), int(0x12 + (0x16 - 0x12) * k)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def to_float(value) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def range_bar(low, high, value, width: int = 20, marker: str = "●"):
+    from rich.text import Text
+    lo, hi, v = to_float(low), to_float(high), to_float(value)
+    text = Text()
+    if lo is None or hi is None or v is None or hi <= lo or width < 3:
+        text.append("─" * max(width, 1), style=DIM)
+        return text
+    pos = round(max(0.0, min(1.0, (v - lo) / (hi - lo))) * (width - 1))
+    text.append("━" * pos, style=DOWN if pos < (width - 1) / 2 else UP)
+    text.append(marker, style=f"bold {WHITE}")
+    text.append("─" * (width - 1 - pos), style=DIM)
+    return text
+
+
+def pct_of_range(low, high, value) -> float | None:
+    lo, hi, v = to_float(low), to_float(high), to_float(value)
+    if lo is None or hi is None or v is None or hi <= lo:
+        return None
+    return max(0.0, min(100.0, (v - lo) / (hi - lo) * 100))
+
+
+def big_money(value) -> str:
+    number = to_float(value)
+    if number is None:
+        return "-"
+    if abs(number) >= 1e12:
+        return f"₹{number / 1e12:,.2f} L cr"
+    if abs(number) >= 1e7:
+        return f"₹{number / 1e7:,.0f} cr"
+    return inr(number)
+
+
+class Flasher:
+    def __init__(self):
+        self.marks: dict[str, tuple[float, int]] = {}
+        self.last: dict[str, float] = {}
+
+    def see(self, key: str, value, now: float | None = None) -> None:
+        price = to_float(value)
+        if price is None:
+            return
+        before = self.last.get(key)
+        self.last[key] = price
+        if before is not None and price != before:
+            import time as _time
+            self.marks[key] = (now or _time.time(), 1 if price > before else -1)
+
+    def style(self, key: str, base: str, now: float | None = None) -> str:
+        mark = self.marks.get(key)
+        if not mark:
+            return base
+        import time as _time
+        if (now or _time.time()) - mark[0] > FLASH_SECONDS:
+            return base
+        return f"bold {WHITE} on {UP_FLASH if mark[1] > 0 else DOWN_FLASH}"
+
+    def active(self, now: float | None = None) -> bool:
+        import time as _time
+        moment = now or _time.time()
+        return any(moment - t <= FLASH_SECONDS for t, _ in self.marks.values())
+
+
+FLASH = Flasher()

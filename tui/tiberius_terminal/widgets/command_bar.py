@@ -14,7 +14,7 @@ def parse_command(raw: str) -> tuple[str, list[str]]:
         "add", "watch", "rm", "remove", "unwatch", "select", "sel",
         "search", "find", "india", "movers", "india-movers", "screener", "nse", "news", "interval", "int",
         "ai-suggest", "ai", "ask", "chat", "research", "deep", "instant", "briefing", "profile", "ipo", "ipos", "quit", "exit", "help", "?",
-        "board", "advisor", "desk", "terminal", "market", "logout", "refresh",
+        "board", "advisor", "desk", "terminal", "market", "logout", "refresh", "des", "stock", "quote", "chart", "cht", "gp",
     }
     if verb not in known_verbs:
         if len(parts) >= 3 or raw.rstrip().endswith("?"):
@@ -44,11 +44,15 @@ class CommandBar(Vertical):
     def compose(self):
         with Horizontal(id="command-row"):
             yield Static("›", id="command-prompt")
-            yield Input(placeholder="RELIANCE · add TCS · interval 5m · desk capital=2L · or ask anything  (? for help)", id="command-input")
+            yield Input(placeholder="Type a stock (RELIANCE) for its full page · chart TCS · add INFY · desk capital=2L · or ask anything · ? help",
+                        id="command-input")
         yield Static("", id="command-output")
 
     def set_feedback(self, text: str) -> None:
         self.query_one("#command-output", Static).update(Text(text))
+        if getattr(self, "_clear_timer", None):
+            self._clear_timer.stop()
+        self._clear_timer = self.set_timer(15, lambda: self.query_one("#command-output", Static).update(""))
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         raw = event.value

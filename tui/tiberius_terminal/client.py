@@ -213,6 +213,9 @@ class ApiClient:
     async def get_candles(self, symbol: str, interval: str) -> list[dict]:
         return await self._get(f"market/candles/{quote(symbol, safe='')}", interval=interval)
 
+    async def stock_detail(self, symbol: str) -> dict:
+        return await self._get(f"market/stock/{quote(symbol, safe='')}", _request_timeout=40.0)
+
     async def get_indicators(self, symbol: str, interval: str) -> dict:
         return await self._get(f"market/indicators/{quote(symbol, safe='')}", interval=interval)
 

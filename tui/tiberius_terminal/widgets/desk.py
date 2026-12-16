@@ -115,7 +115,7 @@ def render_head(data: dict | None, horizon: str, settings: dict, loading: bool) 
     text = Text()
     for key, label in HORIZONS:
         active = key == horizon
-        text.append(f" {label} ", style=f"bold #15130e on {GOLD}" if active else MUTED)
+        text.append(f" {label} ", style=f"bold #000000 on {GOLD}" if active else MUTED)
         text.append(" ")
     text.append("   i/s/p/l switch · e edit · r rescan", style=MUTED)
     text.append("\n")

@@ -15,6 +15,7 @@ class WatchlistPanel(Vertical):
 
     def __init__(self, symbols: list[str], **kwargs):
         super().__init__(id="watchlist-panel", **kwargs)
+        self.border_title = "WATCHLIST"
         self._symbols = [s.upper() for s in symbols]
 
     def compose(self):

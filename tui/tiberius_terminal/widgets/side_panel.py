@@ -48,49 +48,49 @@ def render_topbook(symbol: str, quote: dict | None) -> Text:
 
 
 def render_movers(category: str, items: list[dict]) -> Text:
-    text = Text(f"Movers · {category}\n", style="bold #ece3cc")
+    text = Text(f"Movers · {category}\n", style="bold #e8e8e8")
     if not items:
-        text.append("No data - provider unreachable or empty.", style="#8d8370")
+        text.append("No data - provider unreachable or empty.", style="#8a8a8a")
         return text
     for item in items[:12]:
         up = item.get("change_pct", 0) >= 0
         from ..fmt import display_symbol
-        text.append(f"{display_symbol(item['symbol']):<12}", style="#ece3cc")
-        text.append(f"{item.get('price', 0):>10.2f}  ", style="#c9bfa8")
+        text.append(f"{display_symbol(item['symbol']):<12}", style="#e8e8e8")
+        text.append(f"{item.get('price', 0):>10.2f}  ", style="#c4c4c4")
         text.append(f"{item.get('change_pct', 0):+.2f}%\n", style=UP if up else DOWN)
     return text
 
 
 def render_india(query: str | None, payload: dict) -> Text:
     heading = f"NSE INDIA · '{query}'" if query else "NSE INDIA · browse"
-    text = Text(f"{heading}\n", style="bold #ece3cc")
+    text = Text(f"{heading}\n", style="bold #e8e8e8")
     results = payload.get("results", [])
     total = payload.get("total", 0)
     if not results:
-        text.append("No matches." if query else "No data - NSE unreachable.", style="#8d8370")
+        text.append("No matches." if query else "No data - NSE unreachable.", style="#8a8a8a")
         return text
     for item in results[:15]:
-        text.append(f"{item['symbol']:<12}", style="#ece3cc")
-        text.append(f"{item.get('ticker', ''):<14}", style="#8d8370")
-        text.append(f"{item.get('name', '')}\n", style="#c9bfa8")
+        text.append(f"{item['symbol']:<12}", style="#e8e8e8")
+        text.append(f"{item.get('ticker', ''):<14}", style="#8a8a8a")
+        text.append(f"{item.get('name', '')}\n", style="#c4c4c4")
     if total > len(results):
-        text.append(f"\n({total} total - select a symbol or refine the search to narrow it down)", style="#8d8370")
+        text.append(f"\n({total} total - select a symbol or refine the search to narrow it down)", style="#8a8a8a")
     return text
 
 
 def render_news(symbol: str, payload: dict) -> Text:
-    text = Text(f"NEWS · {symbol}\n", style="bold #ece3cc")
+    text = Text(f"NEWS · {symbol}\n", style="bold #e8e8e8")
     if not payload.get("configured", True):
-        text.append("Set FINNHUB_API_KEY to enable news.", style="#8d8370")
+        text.append("Set FINNHUB_API_KEY to enable news.", style="#8a8a8a")
         return text
     items = payload.get("items", [])
     if not items:
-        text.append("No recent news found.", style="#8d8370")
+        text.append("No recent news found.", style="#8a8a8a")
         return text
     for item in items[:10]:
-        text.append(f"• {item['headline']}\n", style="#ece3cc")
+        text.append(f"• {item['headline']}\n", style="#e8e8e8")
         if item.get("source"):
-            text.append(f"  {item['source']}\n", style="#8d8370")
+            text.append(f"  {item['source']}\n", style="#8a8a8a")
     return text
 
 
@@ -104,20 +104,20 @@ def _ipo_price(row: dict) -> str:
 
 
 def render_ipos(payload: dict) -> Text:
-    text = Text("IPOS · OPEN AND UPCOMING\n", style="bold #ece3cc")
+    text = Text("IPOS · OPEN AND UPCOMING\n", style="bold #e8e8e8")
     rows = payload.get("ipos") or []
     if not rows:
-        text.append("No open or upcoming IPOs right now.", style="#8d8370")
+        text.append("No open or upcoming IPOs right now.", style="#8a8a8a")
         return text
     for status, label in (("open", "OPEN FOR BIDDING"), ("upcoming", "UPCOMING")):
         group = [row for row in rows if row.get("status") == status]
         if not group:
             continue
-        text.append(f"\n{label} ({len(group)})\n", style="bold #e0a33a")
+        text.append(f"\n{label} ({len(group)})\n", style="bold #ffa028")
         for row in group[:12]:
             segment = "SME" if row.get("segment") == "sme" else "Mainboard"
-            text.append(f"• {row.get('name', '')}", style="#ece3cc")
-            text.append(f"  {segment}\n", style="#8d8370")
+            text.append(f"• {row.get('name', '')}", style="#e8e8e8")
+            text.append(f"  {segment}\n", style="#8a8a8a")
             dates = f"{row.get('open_date') or 'TBA'} to {row.get('close_date') or 'TBA'}"
             extra = ""
             if status == "open" and row.get("subscription_x") is not None:
@@ -125,45 +125,45 @@ def render_ipos(payload: dict) -> Text:
             elif row.get("issue_size_cr"):
                 extra = f" · ₹{row['issue_size_cr']:,.0f} Cr"
             text.append(f"  {_ipo_price(row)} · {dates}{extra}\n", style="#00b83a")
-    text.append(f"\nSource: {payload.get('source', 'exchange feeds')}. Read the RHP before applying.", style="#8d8370")
+    text.append(f"\nSource: {payload.get('source', 'exchange feeds')}. Read the RHP before applying.", style="#8a8a8a")
     return text
 
 
 _VERDICT_STYLES = {
-    "edge": ("EDGE CONFIRMED", "bold #ece3cc"),
-    "weak_edge": ("WEAK EDGE", "bold #e0a33a"),
-    "no_edge": ("NO EDGE", "bold #d0644f"),
-    "insufficient_history": ("UNPROVEN", "bold #e0a33a"),
+    "edge": ("EDGE CONFIRMED", "bold #e8e8e8"),
+    "weak_edge": ("WEAK EDGE", "bold #ffa028"),
+    "no_edge": ("NO EDGE", "bold #ff4d4d"),
+    "insufficient_history": ("UNPROVEN", "bold #ffa028"),
 }
 
 
 def render_ai(payload: dict) -> Text:
     horizon = payload.get("horizon_days", "?")
     risk = str(payload.get("risk_profile", "medium")).upper()
-    text = Text(f"AI SUGGEST · {horizon}D · {risk} RISK\n", style="bold #ece3cc")
+    text = Text(f"AI SUGGEST · {horizon}D · {risk} RISK\n", style="bold #e8e8e8")
     track = payload.get("track_record") or {}
-    label, style = _VERDICT_STYLES.get(track.get("verdict"), ("UNKNOWN", "bold #e0a33a"))
+    label, style = _VERDICT_STYLES.get(track.get("verdict"), ("UNKNOWN", "bold #ffa028"))
     text.append(f"{label}  ", style=style)
-    text.append(f"{track.get('verdict_text', '')}\n", style="#c9bfa8")
+    text.append(f"{track.get('verdict_text', '')}\n", style="#c4c4c4")
     if track.get("scored_days"):
         text.append(
             f"rank IC {track.get('mean_rank_ic', 0):+.3f} · t {track.get('ic_t_stat', 0):.1f} · "
             f"top-pick hit {track.get('top_pick_hit_rate', 0) * 100:.0f}% · {track.get('scored_days')} days scored\n",
-            style="#8d8370",
+            style="#8a8a8a",
         )
-    text.append(f"\n{payload.get('action', '')}\n\n", style="#ece3cc")
+    text.append(f"\n{payload.get('action', '')}\n\n", style="#e8e8e8")
     for row in (payload.get("ranking") or [])[:10]:
         expected = float(row.get("expected_return_pct") or 0)
         weight = float(row.get("suggested_weight_pct") or 0)
-        text.append(f"{str(row.get('symbol', '')):<13}", style="#ece3cc")
+        text.append(f"{str(row.get('symbol', '')):<13}", style="#e8e8e8")
         text.append(f"{expected:+6.2f}%", style=UP if expected >= 0 else DOWN)
-        text.append(f"  {weight:4.1f}%\n" if weight else "\n", style="bold #ece3cc")
+        text.append(f"  {weight:4.1f}%\n" if weight else "\n", style="bold #e8e8e8")
         reasons = row.get("reasons") or []
         if reasons:
-            text.append(f"  {' · '.join(map(str, reasons))}\n", style="#8d8370")
+            text.append(f"  {' · '.join(map(str, reasons))}\n", style="#8a8a8a")
     for item in payload.get("skipped") or []:
-        text.append(f"skipped {item.get('symbol')}: {item.get('reason')}\n", style="#8d8370")
-    text.append(f"\n{payload.get('disclaimer', '')}", style="#8d8370")
+        text.append(f"skipped {item.get('symbol')}: {item.get('reason')}\n", style="#8a8a8a")
+    text.append(f"\n{payload.get('disclaimer', '')}", style="#8a8a8a")
     return text
 
 
@@ -171,6 +171,7 @@ class SidePanel(Static):
 
     def __init__(self, **kwargs):
         super().__init__(id="side-panel", **kwargs)
+        self.border_title = "QUOTE"
         self.mode = "topbook"
         self._last_symbol = ""
         self._last_quote: dict | None = None

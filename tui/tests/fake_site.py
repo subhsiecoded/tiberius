@@ -4,6 +4,7 @@ import math
 import socket
 import threading
 import time
+from datetime import datetime, timezone
 
 import uvicorn
 from starlette.applications import Starlette
@@ -28,10 +29,13 @@ def quote(symbol: str, i: int = 0) -> dict:
 
 BOARD = {
     "headline": [
-        {"label": "Nifty 50", "symbol": "^NSEI", "ltp": 24912.4, "change": 104.2, "change_pct": 0.42, "live": True},
-        {"label": "Sensex", "symbol": "^BSESN", "ltp": 82011.7, "change": 301.5, "change_pct": 0.37, "live": True},
-        {"label": "Nifty Bank", "symbol": "^NSEBANK", "ltp": 53980.1, "change": -97.3, "change_pct": -0.18, "live": True},
-        {"label": "India VIX", "symbol": "^INDIAVIX", "ltp": 13.12, "change": -0.32, "change_pct": -2.4, "live": True},
+        {"label": "Nifty 50", "symbol": "^NSEI", "ltp": 24912.4, "change": 104.2, "change_pct": 0.42, "high": 24960.0, "low": 24790.5, "live": True},
+        {"label": "Sensex", "symbol": "^BSESN", "ltp": 82011.7, "change": 301.5, "change_pct": 0.37, "high": 82100.0, "low": 81650.2, "live": True},
+        {"label": "Nifty Bank", "symbol": "^NSEBANK", "ltp": 53980.1, "change": -97.3, "change_pct": -0.18, "high": 54210.0, "low": 53890.0, "live": True},
+        {"label": "Fin Service", "symbol": "^CNXFIN", "ltp": 25640.2, "change": -40.1, "change_pct": -0.16, "high": 25720.0, "low": 25590.0, "live": True},
+        {"label": "Midcap 50", "symbol": "^NSEMDCP50", "ltp": 16020.8, "change": 88.3, "change_pct": 0.55, "high": 16044.0, "low": 15901.0, "live": True},
+        {"label": "Bankex", "symbol": "^BSEBANKEX", "ltp": 61200.4, "change": -120.0, "change_pct": -0.2, "high": 61420.0, "low": 61100.0, "live": True},
+        {"label": "India VIX", "symbol": "^INDIAVIX", "ltp": 13.12, "change": -0.32, "change_pct": -2.4, "high": 13.6, "low": 12.9, "live": True},
     ],
     "sectors": [{"label": f"Nifty {n}", "symbol": f"^CNX{n.upper()}", "ltp": 10000 + i * 900, "change_pct": round(1.4 - i * 0.45, 2)}
                 for i, n in enumerate(["IT", "Auto", "Pharma", "FMCG", "Metal", "Realty"])],
@@ -58,7 +62,43 @@ STATE = {
     "playbook": {"intraday": "Lean long on pullbacks in Capital Goods; take quick profits on gap-ups.", "swing": "Selective buying of leaders."},
     "indices": BOARD["headline"], "breadth": {"total": 2214, "advancers": 1342, "decliners": 801},
     "industries": [{"industry": n, "median_change_pct": m} for n, m in [("Capital Goods", 1.34), ("IT", 0.88), ("FMCG", -0.12), ("Realty", -0.92)]],
-    "derivatives": {"nifty": {"pcr_oi": 1.0}}, "flows": {"fii": {"net_cr": -1204}, "dii": {"net_cr": 1880}}, "coverage": {"stocks": 2214, "live_overlay": 500},
+    "derivatives": {"nifty": {"pcr_oi": 1.12, "max_pain": 24900, "atm_iv_pct": 11.8, "expected_range_1sd": [24610.0, 25215.0],
+                              "resistance_call_oi": [{"strike": 25200, "oi": 9e6}], "support_put_oi": [{"strike": 24700, "oi": 8e6}]}},
+    "flows": {"fii": {"net_cr": -1204}, "dii": {"net_cr": 1880}}, "coverage": {"stocks": 2214, "live_overlay": 500},
+    "segments": [{"segment": "large", "median_change_pct": 0.31}, {"segment": "mid", "median_change_pct": 0.52}, {"segment": "small", "median_change_pct": -0.12}],
+    "leaders": {"gainers": [{"symbol": "SUZLON.NS", "name": "Suzlon", "ltp": 61.2, "change_pct": 7.9}],
+                "losers": [{"symbol": "PAYTM.NS", "name": "Paytm", "ltp": 912.0, "change_pct": -5.1}]},
+    "global": [{"label": l, "symbol": s, "group": g, "ltp": p, "change_pct": c} for l, s, g, p, c in [
+        ("S&P 500", "^GSPC", "us", 6123.4, -0.21), ("Nasdaq", "^IXIC", "us", 19876.2, -0.44), ("Dow Jones", "^DJI", "us", 44110.0, 0.12),
+        ("Nikkei 225", "^N225", "asia", 39880.1, 0.8), ("Hang Seng", "^HSI", "asia", 20110.5, -1.1), ("FTSE 100", "^FTSE", "europe", 8301.0, 0.2),
+        ("DAX", "^GDAXI", "europe", 20112.0, 0.35), ("USD/INR", "USDINR=X", "fx", 84.92, 0.05), ("US 10Y yield", "^TNX", "rates", 4.41, 0.6),
+        ("Brent crude", "BZ=F", "commodity", 74.1, 0.9), ("Gold", "GC=F", "commodity", 2650.0, -0.3), ("Bitcoin", "BTC-USD", "crypto", 98000.0, 1.4)]],
+    "news": [{"title": "Sensex, Nifty open higher as IT stocks gain; Infosys, TCS lead", "source": "Economic Times"},
+             {"title": "FIIs turn net sellers for third straight session", "source": "Mint"}],
+}
+
+STOCK = {
+    "symbol": "TCS.NS", "name": "Tata Consultancy Services Limited", "index_industry": "Information Technology", "in_nifty500": True,
+    "snapshot": {"market_cap": 1.52e13, "average_volume": 2100000, "relative_volume": 1.6, "fifty_two_week_high": 4592.0, "fifty_two_week_low": 3056.0,
+                 "trailing_pe": 31.2, "price_to_book": 15.4},
+    "profile": {"name": "Tata Consultancy Services Limited", "sector": "Technology", "industry": "Information Technology Services",
+                "about": "Tata Consultancy Services provides IT services, consulting and business solutions worldwide.", "employees": 607354,
+                "valuation": {"trailing_pe": 31.2, "forward_pe": 27.9, "price_to_book": 15.4, "ev_to_ebitda": 22.1},
+                "profitability": {"roe_pct": 51.6, "operating_margin_pct": 24.6, "profit_margin_pct": 19.3},
+                "growth": {"revenue_growth_pct": 5.6, "earnings_growth_pct": 7.4}, "balance_sheet": {"debt_to_equity": 0.09, "total_cash": 4.4e11},
+                "per_share": {"eps_ttm": 134.2, "book_value": 271.0, "dividend_yield_pct": 1.8}, "risk": {"beta": 0.62},
+                "analysts": {"recommendation": "buy", "analyst_count": 38, "target_mean": 4420.0, "target_low": 3500.0, "target_high": 5100.0},
+                "events": {"next_results": ["2027-01-09"], "ex_dividend": "2026-10-17"}},
+    "stats": {"return_pct": {"1w": 1.2, "1m": 3.4, "3m": -2.1, "6m": 5.5, "1y": 12.3, "3y": 31.0, "5y": 88.0}, "annualised_volatility_pct_1y": 21.4,
+              "max_drawdown_pct_1y": -18.2, "pct_below_52w_high": -8.3, "high_52w": 4592.0, "low_52w": 3056.0, "last_close": 4180.0},
+    "technicals": {"trend": "uptrend", "rsi14": 61.2, "rsi_label": "strong", "macd": 12.4, "macd_signal": 9.1, "macd_label": "bullish",
+                   "sma20": 4120.0, "sma50": 4060.0, "sma200": 3900.0, "vs_sma20_pct": 1.4, "vs_sma50_pct": 2.9, "vs_sma200_pct": 7.1,
+                   "atr14": 62.0, "atr14_pct": 1.48, "bb_lower": 4010.0, "bb_upper": 4250.0},
+    "pivots": {"pivot": 4170.0, "r1": 4210.0, "r2": 4250.0, "r3": 4290.0, "s1": 4130.0, "s2": 4090.0, "s3": 4050.0},
+    "actions": {"dividends": [{"date": "2026-10-17", "amount": 11.0}], "splits_and_bonus": []},
+    "peers": [{"symbol": "INFY.NS", "ltp": 1620.0, "change_pct": 1.2, "pe": 24.1, "return_1y_pct": 9.0},
+              {"symbol": "HCLTECH.NS", "ltp": 1810.0, "change_pct": 0.9, "pe": 27.0, "return_1y_pct": 21.0}],
+    "news": [{"title": "TCS bags multi-year deal from European insurer", "source": "Business Standard"}], "errors": {},
 }
 
 
@@ -83,6 +123,7 @@ class FakeSite:
         self.requested = 0
         self.logins = []
         self.asks = []
+        self.ws_origins = []
         routes = [
             Route("/api/auth/config", self.config), Route("/api/auth/request-code", self.request_code, methods=["POST"]),
             Route("/api/login", self.login, methods=["POST"]), Route("/api/logout", self.logout, methods=["POST"]),
@@ -158,8 +199,15 @@ class FakeSite:
         if path.startswith("market/quote/"):
             return JSONResponse(quote(path.split("/")[-1]))
         if path.startswith("market/candles/"):
-            return JSONResponse([{"time": NOW - (60 - i) * 86400, "open": 100 + i, "high": 102 + i, "low": 99 + i, "close": 100 + i + 3 * math.sin(i / 3), "volume": 1000}
-                                 for i in range(60)])
+            step = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1d": 86400, "1w": 604800}.get(q.get("interval", "1d"), 86400)
+            base = quote(path.split("/")[-1])["prev_close"]
+            closes = [base * (1 + 0.0004 * i - 0.012 + 0.008 * math.sin(i / 9)) for i in range(240)]
+            return JSONResponse([{"ts": datetime.fromtimestamp(NOW - (240 - i) * step, timezone.utc).isoformat(), "open": c,
+                                  "high": c * 1.002, "low": c * 0.998, "close": c, "volume": 1000 + 400 * (i % 7)}
+                                 for i, c in enumerate(closes)])
+        if path.startswith("market/stock/"):
+            symbol = path.split("/")[-1]
+            return JSONResponse({**STOCK, "symbol": symbol, "quote": quote(symbol)})
         if path.startswith("market/indicators/"):
             return JSONResponse({"sma20": 150.1, "ema12": 151.2, "ema26": 149.8, "rsi14": 58.3})
         if path == "ai/ask/stream" and request.method == "POST":
@@ -176,7 +224,9 @@ class FakeSite:
         return JSONResponse({"detail": "not found"}, 404)
 
     async def ws(self, websocket: WebSocket):
-        if websocket.query_params.get("ticket") != "t-123":
+        self.ws_origins.append(websocket.headers.get("origin"))
+        if websocket.query_params.get("ticket") != "t-123" or websocket.headers.get("origin") != self.url:
+            await websocket.accept()
             await websocket.close(code=1008)
             return
         await websocket.accept()
