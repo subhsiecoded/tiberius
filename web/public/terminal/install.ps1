@@ -59,6 +59,32 @@
         $tiberiusExe = Join-Path $bin "tiberius.exe"
         if (-not (Test-Path $tiberiusExe)) { throw "The tiberius command wasn't created in $bin." }
 
+        $works = $false
+        try {
+            $check = Run-Native $tiberiusExe @("--version")
+            $works = ($check.Code -eq 0) -and ($check.Output -match "tiberius terminal")
+        }
+        catch { $works = $false }
+        if (-not $works) {
+            Say "  Windows blocked the tiberius program on this computer, so using your own Python instead" "Yellow"
+            $py = Get-Command py -ErrorAction SilentlyContinue
+            $pyArgs = @("-3")
+            if (-not $py) {
+                $py = Get-Command python -ErrorAction SilentlyContinue
+                $pyArgs = @()
+            }
+            if (-not $py) { throw "Windows blocked tiberius.exe and no Python was found. Install Python from python.org, then run this installer again." }
+            $pip = Run-Native $py.Source ($pyArgs + @("-m", "pip", "install", "--user", "--upgrade", "--force-reinstall", "--quiet", "--disable-pip-version-check", $wheel))
+            if ($pip.Code -ne 0) { throw "Install with Python failed: $($pip.Output)" }
+            Run-Native $uvExe @("tool", "uninstall", "tiberius-terminal") | Out-Null
+            $tiberiusExe = Join-Path $bin "tiberius.cmd"
+            $line = "@`"$($py.Source)`" $($pyArgs -join ' ') -m tiberius_terminal %*"
+            Set-Content -Path $tiberiusExe -Value $line -Encoding ASCII
+            $check = Run-Native $tiberiusExe @("--version")
+            if ($check.Code -ne 0) { throw "tiberius didn't start: $($check.Output)" }
+            Say "  $($check.Output.Trim())" "DarkGreen"
+        }
+
         Run-Native $uvExe @("tool", "update-shell") | Out-Null
         if (($env:Path -split ";") -notcontains $bin) { $env:Path = "$bin;$env:Path" }
     }
