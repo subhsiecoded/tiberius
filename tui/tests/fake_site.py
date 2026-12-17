@@ -111,10 +111,24 @@ def advisor(horizon: str) -> dict:
         ideas.append({"symbol": sym, "name": name, "side": side, "setup": setup, "entry": entry, "stop": stop, "targets": [t1, t2], "rr": 2.0,
                       "qty": 19, "capital": round(19 * entry, 2), "risk_amount": 980.0, "confidence": 78 - i * 7, "entry_note": f"Buy above {entry}",
                       "reasons": ["Up 2.10% vs Nifty +0.42%", "Volume 2.4x normal"], "risks": ["Exit by 15:15 IST"], "time_exit": "15:15 IST",
-                      "industry": "Information Technology"})
+                      "industry": "Information Technology", "weight_pct": 51.4,
+                      "metrics": {"rvol": 2.4, "vs_vwap_pct": 0.62, "range_position": 0.91, "gap_pct": 0.4}})
     return {"horizon": horizon, "label": horizon.title(), "session_label": "Market open", "generated_at": NOW, "ideas": ideas,
             "summary": "Best setup: Persistent Systems - opening-range breakout.", "market_state": STATE["regime"],
-            "exposure": {"positions": 3, "capital": 150000, "risk": 2900}, "disclaimer": "Research, not personalised advice."}
+            "exposure": {"positions": 3, "capital": 150000, "risk": 2900, "slots": 3, "slots_note": None},
+            "method": ["Read all 2,214 listed NSE stocks for breadth and unusual volume", "Kept stocks breaking their 15-minute range on 1.5x volume"],
+            "plan": {"core_index_pct": 55, "stocks_pct": 45, "note": "Put about 55% in a Nifty 50 index fund as the core."} if horizon == "longterm" else None,
+            "disclaimer": "Research, not personalised advice."}
+
+
+MODEL_STATUS = {"updated_at": NOW, "horizons": {
+    "5": {"samples_learned": 410000, "track_record": {"scored_days": 900, "mean_rank_ic": 0.012, "ic_t_stat": 1.3, "top_pick_hit_rate": 0.53,
+                                                      "verdict": "weak_edge"}},
+    "10": {"samples_learned": 400000, "track_record": {"scored_days": 890, "mean_rank_ic": 0.031, "ic_t_stat": 2.4, "top_pick_hit_rate": 0.56,
+                                                       "verdict": "edge"}},
+    "20": {"samples_learned": 390000, "track_record": {"scored_days": 870, "mean_rank_ic": -0.004, "ic_t_stat": -0.3, "top_pick_hit_rate": 0.49,
+                                                       "verdict": "no_edge"}}},
+    "advisor": {"name": "tiberius AI"}}
 
 
 class FakeSite:
@@ -187,7 +201,7 @@ class FakeSite:
         path = request.path_params["path"]
         q = request.query_params
         if path == "ai/status":
-            return JSONResponse({"ok": True})
+            return JSONResponse(MODEL_STATUS)
         if path == "market/board":
             return JSONResponse(BOARD)
         if path == "ai/market-state":

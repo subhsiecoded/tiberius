@@ -41,24 +41,34 @@ Your session lasts as long as a website session and is stored only on your compu
 | Key | View |
 |---|---|
 | F1 | Market: indices with day ranges, market pulse (regime, breadth, 52-week highs and lows, PCR, max pain, option walls, FII/DII flows), sectors and Nifty 500 industries, Nifty 50 heatmap, movers, world markets and news. Prices flash green or red as they tick |
-| F2 | Advisor: the whole-market read and trade ideas for intraday, swing, positional and long term, each tracked live against its entry, stop and targets |
+| F2 | Advisor: the whole-market read, the quant model's report card, and trade ideas for intraday, swing, positional and long term, each tracked live against its entry, stop and targets, with a plain-English trade plan |
 | F3 | Charts: watchlist, price chart with volume, live quote with market depth |
 | F4 | tiberius AI chat, with the steps it took while it thinks |
 | F5 | Stock: the full page for a stock (see below) |
-| / | Command bar |
+| F6 | Learn: 13 beginner lessons and a searchable glossary of every term, with live examples from today's market |
+| x | Explain mode: a plain-English reading on every panel |
+| Ctrl+P | Find anything: views, actions, lessons, terms and stocks |
+| [ ] | Previous / next view |
+| / | Command bar (Esc returns to the view) |
 | ? | Help |
 | Ctrl+R | Refresh everything |
 | Ctrl+Q | Quit |
 
-Type any stock (`RELIANCE`, `TCS`, `HDFCBANK`) or click its name anywhere on the board to open its full page: live price, day and 52-week ranges, quote and order book, returns from 1 day to 5 years, risk, chart for 1D 5D 1M 6M 1Y 5Y (keys 1 to 6) with volume, technicals (trend, RSI, MACD, moving averages, ATR, Bollinger bands, pivot levels), valuation, financials, analyst targets, results and dividend dates, industry peers, news and a company profile. On that page `w` adds it to your watchlist, `a` asks tiberius AI for a full analysis and `c` opens it in Charts.
+Type any stock (`RELIANCE`, `TCS`, `HDFCBANK`) or click its name anywhere on the board to open its full page: live price, day and 52-week ranges, quote and order book, returns from 1 day to 5 years, risk, chart for 1D 5D 1M 6M 1Y 5Y (keys 1 to 6) with volume, technicals (trend, RSI, MACD, moving averages, ATR, Bollinger bands, pivot levels), valuation, financials, analyst targets, results and dividend dates, industry peers, news and a company profile. An "In plain English" block sums the stock up: trend, momentum, valuation against peers, quality, debt, risk, income and analyst views. On that page `w` adds it to your watchlist, `a` asks tiberius AI for a full analysis, `c` opens it in Charts, `v` compares it with its closest peers, and `,` `.` step through your watchlist.
 
-On the advisor desk: `i` `s` `p` `l` switch the holding period, `e` edits capital and risk, `r` rescans, Enter opens the idea's chart, `w` adds it to your watchlist and `a` asks tiberius AI about it.
+Click any label (P/E, RSI, PCR, VWAP...) anywhere to see what it means.
+
+On the advisor desk: `i` `s` `p` `l` switch the holding period, `b` shows the best ideas across all four, `o` changes the sort, `f` shows buys or sells only, `m` explains how the scan picked them, `e` edits capital and risk, `r` rescans, Enter opens the idea's chart, `d` its full stock page, `w` adds it to your watchlist and `a` asks tiberius AI about it.
 
 ## Commands
 
 | Command | Effect |
 |---|---|
 | `RELIANCE` | Open a stock's full page (a bare ticker works) |
+| `what is P/E?` / `define vwap` | Explain a term |
+| `compare TCS INFY HCLTECH` | Side-by-side comparison with a plain-English verdict |
+| `best` | Best advisor ideas across all holding periods |
+| `explain` / `learn` | Toggle explain mode / open Learn |
 | `chart TCS` | Chart a stock in the Charts view |
 | `add TCS INFY` / `rm TCS` | Edit the watchlist |
 | `interval 5m` | Chart resolution: 1m 5m 15m 1h 1d 1w |

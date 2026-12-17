@@ -9,14 +9,17 @@ from textual.containers import Horizontal
 from textual.theme import Theme
 from textual.widgets import ContentSwitcher, DataTable, Footer, Input
 
-from . import config, storage
+from . import config, glossary, storage
 from .client import ApiClient, ApiError, Target
+from .commands import TiberiusCommands
 from .fmt import display_symbol, market_session
 from .screens.advisor import AdvisorScreen
+from .screens.compare import CompareScreen
 from .screens.desk_settings import DeskSettingsScreen, parse_amount
 from .screens.help import HelpScreen
 from .screens.india_screener import IndiaScreenerScreen, IndiaStockDetailScreen
 from .screens.login import LoginScreen
+from .screens.term import TermScreen
 from .session import AuthRequired, SiteSession
 from .storage import _clean_symbols
 from .tickstream import TickStream
@@ -24,7 +27,8 @@ from .widgets.banner import Banner
 from .widgets.board import BoardView
 from .widgets.chart import ChartPanel
 from .widgets.command_bar import CommandBar, looks_like_question
-from .widgets.desk import DeskView
+from .widgets.desk import HORIZONS, DeskView
+from .widgets.learn import LearnView
 from .widgets.side_panel import SidePanel
 from .widgets.stock import RANGES, StockView
 from .widgets.ticker_tape import TickerTape
@@ -87,17 +91,24 @@ class Poller:
 class TiberiusApp(App):
     CSS_PATH = "terminal.tcss"
     TITLE = "tiberius"
-    ENABLE_COMMAND_PALETTE = False
+    ENABLE_COMMAND_PALETTE = True
+    COMMANDS = {TiberiusCommands}
+    COMMAND_PALETTE_BINDING = "ctrl+p"
+    VIEW_ORDER = ["board", "desk", "terminal", "stock", "learn"]
 
     BINDINGS = [
-        Binding("f1", "view('board')", "Market"),
-        Binding("f2", "view('desk')", "Advisor"),
-        Binding("f3", "view('terminal')", "Charts"),
-        Binding("f4", "ai", "AI"),
-        Binding("f5", "view('stock')", "Stock"),
+        Binding("f1", "view('board')", "Market", show=False),
+        Binding("f2", "view('desk')", "Advisor", show=False),
+        Binding("f3", "view('terminal')", "Charts", show=False),
+        Binding("f4", "ai", "AI", show=False),
+        Binding("f5", "view('stock')", "Stock", show=False),
+        Binding("f6", "view('learn')", "Learn", show=False),
+        Binding("x", "toggle_explain", "Explain"),
         Binding("slash", "focus_command", "Command"),
         Binding("question_mark", "help", "Help"),
-        Binding("ctrl+r", "refresh_all", "Refresh"),
+        Binding("left_square_bracket", "cycle_view(-1)", "Prev view", show=False),
+        Binding("right_square_bracket", "cycle_view(1)", "Next view", show=False),
+        Binding("ctrl+r", "refresh_all", "Refresh", show=False),
         Binding("ctrl+q", "quit", "Quit"),
     ]
 
@@ -122,17 +133,22 @@ class TiberiusApp(App):
         self.started = False
         self.signing_in = False
         self._scheduler_on = False
+        self.ui = storage.load_ui()
+        self.explain = bool(self.ui.get("explain", True))
+        self.model_status: dict | None = None
+        self.last_state: dict | None = None
 
     def compose(self) -> ComposeResult:
         yield Banner(site_label=self.target.label, id="banner")
         with ContentSwitcher(initial="board-view", id="views"):
-            yield BoardView()
+            yield BoardView(explain=self.explain)
             yield DeskView()
             with Horizontal(id="terminal-view"):
                 yield WatchlistPanel(self.watched)
                 yield ChartPanel()
                 yield SidePanel()
             yield StockView()
+            yield LearnView()
         yield TickerTape()
         yield CommandBar()
         yield Footer()
@@ -153,6 +169,9 @@ class TiberiusApp(App):
         desk = self._main(DeskView)
         desk.horizon = self.desk_settings["horizon"]
         desk.settings = self.desk_settings
+        desk.explain = self.explain
+        self._main(StockView).explain = self.explain
+        self._main(Banner).explain = self.explain
         if self.target.remote and self.session and not self.session.signed_in:
             self.require_sign_in()
         else:
@@ -176,7 +195,7 @@ class TiberiusApp(App):
     def _after_sign_in(self, ok: bool | None) -> None:
         self.signing_in = False
         if ok:
-            self.feedback(f"Signed in to {self.target.label}. F1 board · F2 advisor · F3 terminal · F4 AI · ? help")
+            self.feedback(f"Signed in to {self.target.label}. New to stocks? F6 Learn · x explain mode · Ctrl+P find anything · ? help")
             self.poller = Poller()
             self.start()
 
@@ -218,7 +237,7 @@ class TiberiusApp(App):
 
     def on_resize(self, event: events.Resize) -> None:
         width, height = event.size.width, event.size.height
-        for selector in ("#terminal-view", "#board-view", "#stock-view"):
+        for selector in ("#terminal-view", "#board-view", "#stock-view", "#learn-view"):
             try:
                 node = self._main(selector)
             except Exception:
@@ -258,9 +277,15 @@ class TiberiusApp(App):
             if self.poller.due("stock", 120 if is_open else 600, now):
                 self.poller.start("stock", now)
                 self.run_worker(self._poll_stock(), group="stock")
+        if self.view == "desk" and self.poller.due("model", 1800, now):
+            self.poller.start("model", now)
+            self.run_worker(self._poll_model(), group="model")
         desk = self._main(DeskView)
         desk_every = (60 if self.desk_settings["horizon"] == "intraday" and session == "open" else 600)
-        if self.view == "desk" and (desk.data is None or self.poller.due("desk", desk_every, now)) and "desk" not in self.poller.busy:
+        if self.view == "desk" and desk.mode == "best":
+            if self.poller.due("best", 600, now) and "best" not in self.poller.busy:
+                self.load_best()
+        elif self.view == "desk" and (desk.data is None or self.poller.due("desk", desk_every, now)) and "desk" not in self.poller.busy:
             self.load_desk()
 
     async def _guard(self, name: str, coro) -> None:
@@ -301,9 +326,21 @@ class TiberiusApp(App):
     async def _poll_state(self) -> None:
         async def run():
             state = await self.api.market_state()
+            if isinstance(state, dict) and state:
+                self.last_state = state
             self._main(DeskView).set_state(state)
             self._main(BoardView).set_state(state)
+            if self.view == "learn":
+                self._main(LearnView).refresh_live()
         await self._guard("state", run())
+
+    async def _poll_model(self) -> None:
+        async def run():
+            status = await self.api.ai_status()
+            if isinstance(status, dict) and status.get("horizons"):
+                self.model_status = status
+                self._main(DeskView).set_model(status)
+        await self._guard("model", run())
 
     async def _poll_stock(self) -> None:
         symbol = self.stock_symbol
@@ -349,9 +386,96 @@ class TiberiusApp(App):
     def on_click(self, event: events.Click) -> None:
         meta = event.style.meta if event.style else {}
         symbol = meta.get("symbol") if meta else None
-        if symbol:
+        term = meta.get("term") if meta else None
+        if term:
             event.stop()
+            self.show_term(term)
+        elif symbol:
+            event.stop()
+            if len(self.screen_stack) > 1 and not isinstance(self.screen, LoginScreen):
+                self.pop_screen()
             self.open_stock(symbol)
+
+    def learn_context(self) -> dict:
+        stock = self._main(StockView)
+        return {"state": self.last_state or self._main(BoardView).state, "board": self._main(BoardView).board, "detail": stock.detail,
+                "quote": stock.quote, "symbol": stock.symbol}
+
+    def board_symbols(self) -> list[str]:
+        board = self._main(BoardView).board or {}
+        return [t.get("symbol") for g in board.get("heatmap") or [] for t in g.get("tiles") or [] if t.get("symbol")]
+
+    def show_term(self, key: str) -> None:
+        if not glossary.get(key):
+            return
+        if isinstance(self.screen, TermScreen):
+            self.screen.show(key)
+            return
+        if self.view == "learn" and len(self.screen_stack) == 1:
+            self._main(LearnView).show_term(key)
+            return
+
+        def closed(result: str | None) -> None:
+            if result:
+                self.action_view("learn")
+                self._main(LearnView).show_term(result)
+        self.push_screen(TermScreen(key, self.learn_context()), closed)
+
+    def open_lesson(self, lesson_id: str) -> None:
+        self.action_view("learn")
+        self._main(LearnView).show_lesson(lesson_id)
+
+    def action_toggle_explain(self) -> None:
+        self.explain = not self.explain
+        self.ui["explain"] = self.explain
+        storage.save_ui(self.ui)
+        self._main(Banner).explain = self.explain
+        self._main(BoardView).set_explain(self.explain)
+        self._main(DeskView).set_explain(self.explain)
+        self._main(StockView).set_explain(self.explain)
+        self.feedback("Explain mode on: plain-English readings on every panel · click any label to learn it · x to hide"
+                      if self.explain else "Explain mode off · x to turn it back on")
+
+    def action_cycle_view(self, step: int) -> None:
+        order = self.VIEW_ORDER
+        current = self.view if self.view in order else "board"
+        self.action_view(order[(order.index(current) + step) % len(order)])
+
+    def palette_horizon(self, horizon: str) -> None:
+        self.action_view("desk")
+        self.set_horizon(horizon)
+
+    def palette_best(self) -> None:
+        self.action_view("desk")
+        self.load_best()
+
+    def watch_cycle(self, symbol: str, step: int) -> str | None:
+        pool = [s for s in self.watched if not s.startswith("^") and not s.endswith("-USD")] or self.watched
+        if not pool:
+            return None
+        if symbol in pool:
+            return pool[(pool.index(symbol) + step) % len(pool)]
+        return pool[0 if step > 0 else -1]
+
+    def compare_with_peers(self, symbol: str) -> None:
+        self.run_worker(self._compare_peers(symbol), group="compare", exclusive=True)
+
+    async def _compare_peers(self, symbol: str) -> None:
+        detail = self._main(StockView).detail if symbol == self.stock_symbol else {}
+        if not detail.get("peers"):
+            try:
+                detail = await self.api.stock_detail(symbol)
+            except AuthRequired:
+                self.require_sign_in()
+                return
+            except ApiError as exc:
+                self.feedback(f"[compare] {exc}")
+                return
+        peers = [p.get("symbol") for p in detail.get("peers") or [] if p.get("symbol") and p.get("symbol") != symbol][:2]
+        if not peers:
+            self.feedback(f"No peers found for {display_symbol(symbol)} - try: compare {display_symbol(symbol)} OTHER")
+            return
+        self.push_screen(CompareScreen(self.api, [symbol, *peers]))
 
     async def on_stock_view_action(self, event: StockView.Action) -> None:
         if event.action == "range":
@@ -369,6 +493,13 @@ class TiberiusApp(App):
         elif event.action == "ask":
             self._open_advisor(f"Give me a full analysis of {display_symbol(event.symbol)} ({event.symbol}) right now: "
                                "trend, valuation, key levels, risks, and whether it suits intraday, swing or long-term holding.")
+        elif event.action in ("prev", "next"):
+            target = self.watch_cycle(event.symbol, -1 if event.action == "prev" else 1)
+            if target and target != event.symbol:
+                self.open_stock(target)
+                self.feedback(f"{display_symbol(target)} · , and . step through your watchlist")
+        elif event.action == "compare":
+            self.compare_with_peers(event.symbol)
 
     async def _refresh_chart(self) -> None:
         candles = await self.api.get_candles(self.selected, self.interval)
@@ -432,7 +563,7 @@ class TiberiusApp(App):
             self.open_stock(self.selected or "^NSEI")
             return
         self._main("#views", ContentSwitcher).current = {"board": "board-view", "desk": "desk-view", "terminal": "terminal-view",
-                                                         "stock": "stock-view"}[view]
+                                                         "stock": "stock-view", "learn": "learn-view"}[view]
         self._main(Banner).view = view
         if view == "desk":
             self._main(DeskView).query_one("#desk-table").focus()
@@ -447,6 +578,10 @@ class TiberiusApp(App):
             self.poller.reset("state")
         elif view == "stock":
             self._main(StockView).focus()
+        elif view == "learn":
+            learn = self._main(LearnView)
+            learn.focus_list()
+            learn.refresh_live()
         self._scheduler()
 
     def action_ai(self) -> None:
@@ -470,6 +605,7 @@ class TiberiusApp(App):
         storage.save_desk(self.desk_settings)
         desk = self._main(DeskView)
         desk.horizon = horizon
+        desk.mode = "horizon"
         desk.data = None
         desk.render_all()
         self.load_desk(force=True)
@@ -513,6 +649,36 @@ class TiberiusApp(App):
         self.run_worker(self._poll_quotes(), group="quotes")
         self.feedback(str(data.get("summary") or "")[:200])
 
+    @work(exclusive=True, group="desk")
+    async def load_best(self) -> None:
+        desk = self._main(DeskView)
+        self.poller.start("best", time.time())
+        desk.set_loading(True)
+        self.feedback("Scanning all four holding periods for the strongest ideas…")
+        s = self.desk_settings
+        keys = [key for key, _ in HORIZONS]
+        try:
+            results = await asyncio.gather(*(self.api.advisor(h, capital=s["capital"], risk_pct=s["risk_pct"], appetite=s["appetite"],
+                                                              max_positions=int(s["max_positions"])) for h in keys), return_exceptions=True)
+        finally:
+            self.poller.done("best")
+        if any(isinstance(r, AuthRequired) for r in results):
+            desk.set_loading(False)
+            self.require_sign_in()
+            return
+        found = {h: r for h, r in zip(keys, results) if isinstance(r, dict)}
+        if not found:
+            desk.set_loading(False)
+            error = next((r for r in results if isinstance(r, BaseException)), None)
+            self.feedback(f"[advisor] {error or 'No scans completed'}")
+            return
+        desk.set_best(found)
+        self.resubscribe()
+        self.run_worker(self._poll_quotes(), group="quotes")
+        top = desk.ideas[0] if desk.ideas else None
+        self.feedback(f"Best of all horizons: {len(desk.ideas)} ideas" + (f" · top pick {top.get('name') or display_symbol(top.get('symbol'))}"
+                                                                         if top else "") + " · i/s/p/l to go back")
+
     async def on_desk_view_idea_action(self, event: DeskView.IdeaAction) -> None:
         idea = event.idea
         symbol = idea.get("symbol")
@@ -520,12 +686,16 @@ class TiberiusApp(App):
         if event.action == "chart" and symbol:
             self.action_view("terminal")
             await self.select_symbol(symbol)
+        elif event.action == "stock" and symbol:
+            self.open_stock(symbol)
         elif event.action == "watch" and symbol:
             await self._add_watchlist_symbols([symbol])
         elif event.action == "ask":
             side = "sell" if idea.get("side") == "short" else "buy"
-            self._open_advisor(f"Walk me through this {self.desk_settings['horizon']} {side} idea on {name}: entry {idea.get('entry')}, "
-                               f"stop {idea.get('stop')}, targets {idea.get('targets')}. What could go wrong and how should I manage it?")
+            horizon = idea.get("_horizon") or self.desk_settings["horizon"]
+            self._open_advisor(f"Walk me through this {horizon} {side} idea on {name}: entry {idea.get('entry')}, "
+                               f"stop {idea.get('stop')}, targets {idea.get('targets')}. Explain it simply: why this setup, what could go "
+                               f"wrong and how should I manage it?")
 
     async def select_symbol(self, symbol: str) -> bool:
         valid = _clean_symbols([symbol])
@@ -765,7 +935,45 @@ class TiberiusApp(App):
         elif verb in ("ai-suggest", "ai"):
             await self._run_ai_suggest(args, bar)
         elif verb in ("ask", "chat", "research", "deep"):
-            self._open_advisor(" ".join(args) or None)
+            text = " ".join(args)
+            key = glossary.match_question(text) if verb == "ask" else None
+            if key:
+                self.show_term(key)
+                bar.set_feedback(f"{glossary.get(key).name}: {glossary.get(key).short}  · want more? ask tiberius AI with F4")
+            else:
+                self._open_advisor(text or None)
+        elif verb in ("define", "term", "glossary", "learn", "explain"):
+            text = " ".join(args)
+            if verb == "explain" and not text:
+                self.action_toggle_explain()
+                return
+            if verb == "learn" and not text:
+                self.action_view("learn")
+                return
+            key = glossary.lookup(text) or glossary.match_question(f"what is {text}")
+            if key:
+                self.show_term(key)
+            else:
+                hits = glossary.search(text, limit=5)
+                if hits:
+                    self.show_term(hits[0].key)
+                    if len(hits) > 1:
+                        bar.set_feedback("Also: " + ", ".join(t.name for t in hits[1:]) + " · F6 to browse all terms")
+                else:
+                    bar.set_feedback(f"No glossary entry for '{text}' - ask tiberius AI: ask what is {text}")
+        elif verb in ("compare", "vs"):
+            symbols = [await self.resolve_symbol(a) for a in args[:4]]
+            if not symbols and self.stock_symbol:
+                self.compare_with_peers(self.stock_symbol)
+            elif len(symbols) == 1:
+                self.compare_with_peers(symbols[0])
+            elif symbols:
+                self.push_screen(CompareScreen(self.api, symbols))
+                bar.set_feedback("Comparing " + " vs ".join(display_symbol(s) for s in symbols))
+            else:
+                bar.set_feedback("usage: compare TCS INFY [HCLTECH]  (one stock compares it with its peers)")
+        elif verb == "best":
+            self.palette_best()
         elif verb == "instant":
             self._open_advisor(" ".join(args) or None, mode="instant")
         elif verb == "briefing":

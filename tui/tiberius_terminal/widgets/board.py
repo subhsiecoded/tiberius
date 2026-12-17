@@ -7,6 +7,7 @@ from rich.text import Text
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Static
 
+from ..explain import board_readings, term_text
 from ..fmt import (CYAN, DIM, DOWN, FLASH, GOLD, MUTED, PAPER, UP, WHITE, ago, bar, compact, display_symbol, heat, ist_clock,
                    num, range_bar, signed, to_float, tone)
 
@@ -26,15 +27,15 @@ def render_indices(board: dict, state: dict | None, width: int) -> Table:
     rows = board.get("headline") or (state or {}).get("indices") or []
     wide = width >= 96
     table = Table(box=None, expand=True, show_header=True, header_style=MUTED, padding=(0, 1), pad_edge=False)
-    table.add_column("Index", no_wrap=True, min_width=12)
-    table.add_column("Last", justify="right", no_wrap=True)
-    table.add_column("Chg", justify="right", no_wrap=True)
-    table.add_column("%Chg", justify="right", no_wrap=True)
+    table.add_column(term_text("Index"), no_wrap=True, min_width=12)
+    table.add_column(term_text("Last"), justify="right", no_wrap=True)
+    table.add_column(term_text("Chg"), justify="right", no_wrap=True)
+    table.add_column(term_text("%Chg"), justify="right", no_wrap=True)
     if wide:
-        table.add_column("Low", justify="right", no_wrap=True, style=MUTED)
+        table.add_column(term_text("Low"), justify="right", no_wrap=True, style=MUTED)
         span = max(10, min(30, width - 78))
-        table.add_column("Day range", no_wrap=True, width=span)
-        table.add_column("High", justify="right", no_wrap=True, style=MUTED)
+        table.add_column(term_text("Day range"), no_wrap=True, width=span)
+        table.add_column(term_text("High"), justify="right", no_wrap=True, style=MUTED)
     now = time.time()
     for row in rows:
         symbol = row.get("symbol") or row.get("label")
@@ -61,7 +62,7 @@ def render_pulse(board: dict, state: dict | None) -> Group:
     if regime.get("score") is not None:
         text, color = bar(regime["score"], 18)
         line = Text()
-        line.append("Regime ", style=MUTED)
+        line.append_text(term_text("Regime "))
         line.append(f"{regime['score']:+.0f} ", style=f"bold {color}")
         line.append(text, style=color)
         line.append(f" {regime.get('label', '')}", style=f"bold {color}")
@@ -125,7 +126,7 @@ def render_pulse(board: dict, state: dict | None) -> Group:
         pair = cells[i:i + 2]
         row = []
         for label, value in pair:
-            row += [Text(label, style=MUTED), value]
+            row += [term_text(label), value]
         while len(row) < 4:
             row.append(Text(""))
         grid.add_row(*row)
@@ -134,7 +135,7 @@ def render_pulse(board: dict, state: dict | None) -> Group:
     if segments:
         line = Text()
         for seg in segments:
-            line.append(f"{str(seg.get('segment', '')).title()} ", style=MUTED)
+            line.append_text(term_text(f"{str(seg.get('segment', '')).title()} ", key="cap_segments"))
             line.append(f"{signed(seg.get('median_change_pct'), 2, '%')}  ", style=tone(seg.get("median_change_pct")))
         parts.append(line)
     if len(parts) == 1 and not cells:
@@ -160,7 +161,7 @@ def render_sectors(board: dict, state: dict | None, width: int) -> Group:
     if industries:
         ranked = sorted(industries, key=lambda i: i["median_change_pct"], reverse=True)
         parts.append(Text(""))
-        parts.append(Text("Nifty 500 industries", style=f"bold {GOLD}"))
+        parts.append(term_text("Nifty 500 industries", f"bold {GOLD}", key="rotation"))
         picks = ranked[:4] + ([None] if len(ranked) > 8 else []) + ranked[-4:] if len(ranked) > 8 else ranked
         for item in picks:
             if item is None:
@@ -280,11 +281,33 @@ class Panel(VerticalScroll):
         yield Static("", id=self.body_id)
 
 
+PANELS = {"indices": "#board-indices-body", "pulse": "#board-pulse-body", "sectors": "#board-sectors-body", "heatmap": "#board-heatmap-body",
+          "movers": "#board-movers-body", "world": "#board-world-body", "news": "#board-news-body"}
+
+
 class BoardView(Vertical):
-    def __init__(self, **kwargs):
+    def __init__(self, explain: bool = False, **kwargs):
         super().__init__(id="board-view", **kwargs)
         self.board: dict = {}
         self.state: dict | None = None
+        self.explain = explain
+        self._readings: dict = {}
+
+    def _put(self, panel: str, renderable) -> None:
+        reading = self._readings.get(panel) if self.explain else None
+        self.query_one(PANELS[panel], Static).update(Group(reading, renderable) if reading is not None else renderable)
+
+    def _reread(self) -> None:
+        self._readings = board_readings(self.board, self.state) if self.explain else {}
+
+    def set_explain(self, on: bool) -> None:
+        self.explain = on
+        if self.board or self.state:
+            self._reread()
+            if self.board:
+                self.set_board(self.board)
+            if self.state:
+                self.set_state(self.state)
 
     def compose(self):
         with Horizontal(id="board-top"):
@@ -320,20 +343,21 @@ class BoardView(Vertical):
         if not isinstance(board, dict) or not board:
             return
         self.board = board
+        self._reread()
         self.render_fast()
-        self.query_one("#board-heatmap-body", Static).update(render_heatmap(board, self._inner("#board-heatmap")))
-        self.query_one("#board-sectors-body", Static).update(render_sectors(board, self.state, self._inner("#board-sectors")))
+        self._put("heatmap", render_heatmap(board, self._inner("#board-heatmap")))
+        self._put("sectors", render_sectors(board, self.state, self._inner("#board-sectors")))
         stamp = board.get("as_of") or board.get("served_at")
         self.query_one("#board-indices").border_subtitle = f"prices {ago(stamp)}" if stamp else ""
         self.query_one("#board-heatmap").border_subtitle = self._breadth_label(board)
         if not self.state:
-            self.query_one("#board-pulse-body", Static).update(render_pulse(board, None))
-            self.query_one("#board-world-body", Static).update(render_world(board, None, self._inner("#board-world")))
+            self._put("pulse", render_pulse(board, None))
+            self._put("world", render_world(board, None, self._inner("#board-world")))
 
     def render_fast(self) -> None:
         board = self.board
-        self.query_one("#board-indices-body", Static).update(render_indices(board, self.state, self._inner("#board-indices")))
-        self.query_one("#board-movers-body", Static).update(render_movers(board, self.state))
+        self._put("indices", render_indices(board, self.state, self._inner("#board-indices")))
+        self._put("movers", render_movers(board, self.state))
 
     @staticmethod
     def _breadth_label(board: dict) -> str:
@@ -347,11 +371,12 @@ class BoardView(Vertical):
             return
         self.state = state
         board = self.board
-        self.query_one("#board-pulse-body", Static).update(render_pulse(board, state))
+        self._reread()
+        self._put("pulse", render_pulse(board, state))
         self.query_one("#board-pulse").border_subtitle = f"read {ist_clock(state.get('as_of'), seconds=False)}" if state.get("as_of") else ""
-        self.query_one("#board-world-body", Static).update(render_world(board, state, self._inner("#board-world")))
-        self.query_one("#board-news-body", Static).update(render_news(state, self._inner("#board-news")))
-        self.query_one("#board-sectors-body", Static).update(render_sectors(board, state, self._inner("#board-sectors")))
+        self._put("world", render_world(board, state, self._inner("#board-world")))
+        self._put("news", render_news(state, self._inner("#board-news")))
+        self._put("sectors", render_sectors(board, state, self._inner("#board-sectors")))
         if board:
             self.render_fast()
 

@@ -9,6 +9,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.message import Message
 from textual.widgets import Static
 
+from ..explain import pivot_reading, render_summary, term_text
 from ..fmt import (CYAN, DIM, DOWN, FLASH, GOLD, IST, MUTED, PAPER, UP, WHITE, big_money, compact, display_symbol, ist_clock, num,
                    pct_of_range, range_bar, signed, to_float, tone)
 from ..plot import line_chart, volume_bars
@@ -74,7 +75,7 @@ def kv_table(pairs: list[tuple[str, object]], columns: int = 1) -> Table:
             i = c * per + r
             if i < len(pairs):
                 label, value = pairs[i]
-                row += [label, value if isinstance(value, Text) else Text(str(value), style=PAPER)]
+                row += [term_text(label) if isinstance(label, str) else label, value if isinstance(value, Text) else Text(str(value), style=PAPER)]
             else:
                 row += ["", ""]
         grid.add_row(*row)
@@ -167,7 +168,7 @@ def render_quote(detail: dict, quote: dict | None) -> Group:
         parts += [Text(""), section("Order book")]
         book = Table(box=None, expand=True, show_header=True, header_style=DIM, padding=(0, 1), pad_edge=False)
         for col in ("Qty", "Bid", "Ask", "Qty"):
-            book.add_column(col, justify="right", no_wrap=True)
+            book.add_column(term_text(col, DIM, "order_book"), justify="right", no_wrap=True)
         rows = depth[:5] or [{"bid": q.get("bid"), "bid_qty": q.get("bid_size"), "ask": q.get("ask"), "ask_qty": q.get("ask_size")}]
         for d in rows:
             book.add_row(Text(compact(d.get("bid_qty")), style=MUTED), Text(num(d.get("bid")) if d.get("bid") else "-", style=UP),
@@ -191,7 +192,7 @@ def render_quote(detail: dict, quote: dict | None) -> Group:
         for _ in range(4):
             grid.add_column(justify="right", no_wrap=True, ratio=1)
         for half in (keys[:4], keys[4:]):
-            grid.add_row(*[Text(label, style=DIM) for label, _ in half])
+            grid.add_row(*[term_text(label, DIM, "returns") for label, _ in half])
             grid.add_row(*[Text(signed(v, 1, "%") if to_float(v) is not None else "-", style=f"bold {tone(v)}") for _, v in half])
         parts.append(grid)
     risk = [("Volatility 1Y", plain(stats.get("annualised_volatility_pct_1y"), 1, "%")),
@@ -203,7 +204,7 @@ def render_quote(detail: dict, quote: dict | None) -> Group:
     return Group(*parts)
 
 
-def render_technicals(detail: dict, quote: dict | None, width: int) -> Group:
+def render_technicals(detail: dict, quote: dict | None, width: int, explain: bool = False) -> Group:
     tech = detail.get("technicals") or {}
     piv = detail.get("pivots") or {}
     ltp = to_float((quote or detail.get("quote") or {}).get("ltp"))
@@ -212,11 +213,11 @@ def render_technicals(detail: dict, quote: dict | None, width: int) -> Group:
         head = Text()
         trend = tech.get("trend")
         if trend:
-            head.append("Trend ", style=MUTED)
+            head.append_text(term_text("Trend "))
             head.append(f"{trend}    ", style=f"bold {UP if trend == 'uptrend' else DOWN if trend == 'downtrend' else GOLD}")
         rsi = to_float(tech.get("rsi14"))
         if rsi is not None:
-            head.append("RSI 14 ", style=MUTED)
+            head.append_text(term_text("RSI 14 "))
             cells = 15
             pos = round(rsi / 100 * (cells - 1))
             for i in range(cells):
@@ -248,7 +249,7 @@ def render_technicals(detail: dict, quote: dict | None, width: int) -> Group:
         levels = [lv for lv in levels if lv[1] is not None]
         table = Table(box=None, expand=True, show_header=True, header_style=MUTED, padding=(0, 1), pad_edge=False)
         for label, _, color in levels:
-            table.add_column(Text(label, style=color), justify="right", no_wrap=True, ratio=1)
+            table.add_column(term_text(label, color, "pivots"), justify="right", no_wrap=True, ratio=1)
         table.add_row(*[Text(num(value, 0 if value >= 1000 else 2), style=PAPER) for _, value, _ in levels])
         parts.append(table)
         if ltp is not None:
@@ -263,13 +264,27 @@ def render_technicals(detail: dict, quote: dict | None, width: int) -> Group:
             elif below:
                 where.append(f"is above {below[-1][0]}", style=UP)
             parts.append(where)
+        if explain:
+            hint = pivot_reading(detail, quote)
+            if hint is not None:
+                parts.append(hint)
     return Group(*parts) if parts else Group(Text("Technicals load with the price history…", style=MUTED))
 
 
-def render_company(detail: dict, width: int) -> Group:
+def render_plain(detail: dict, quote: dict | None) -> Group | None:
+    lines = render_summary(detail, quote)
+    if not lines:
+        return None
+    return Group(term_text("In plain English", f"bold {GOLD}", "explain_mode"), *lines, Text(""))
+
+
+def render_company(detail: dict, width: int, quote: dict | None = None) -> Group:
     profile = detail.get("profile") or {}
     snap = detail.get("snapshot") or {}
     parts = []
+    plain_block = render_plain(detail, quote)
+    if plain_block is not None:
+        parts.append(plain_block)
     val, prof, growth = profile.get("valuation") or {}, profile.get("profitability") or {}, profile.get("growth") or {}
     bal, share, risk = profile.get("balance_sheet") or {}, profile.get("per_share") or {}, profile.get("risk") or {}
     valuation = [("P/E", plain(val.get("trailing_pe") or snap.get("trailing_pe"), 1)), ("Fwd P/E", plain(val.get("forward_pe") or snap.get("forward_pe"), 1)),
@@ -300,7 +315,7 @@ def render_company(detail: dict, width: int) -> Group:
             line.append(f"{rec.title()}  ", style=f"bold {UP if 'buy' in rec else DOWN if 'sell' in rec else GOLD}")
         if analysts.get("analyst_count"):
             line.append(f"{analysts['analyst_count']:.0f} analysts   ", style=MUTED)
-        line.append("Target ", style=MUTED)
+        line.append_text(term_text("Target ", key="analyst_target"))
         line.append(num(analysts["target_mean"]), style=f"bold {PAPER}")
         if ltp:
             line.append(f" ({signed((analysts['target_mean'] / ltp - 1) * 100, 1, '%')})", style=tone(analysts["target_mean"] - ltp))
@@ -323,13 +338,13 @@ def render_company(detail: dict, width: int) -> Group:
         parts += [Text(""), section("Events"), kv_table(event_pairs)]
     peers = detail.get("peers") or []
     if peers:
-        parts += [Text(""), section(f"Peers · {detail.get('index_industry') or profile.get('industry') or ''}")]
+        parts += [Text(""), term_text(f"Peers · {detail.get('index_industry') or profile.get('industry') or ''}", f"bold {GOLD}", "peers")]
         table = Table(box=None, expand=True, show_header=True, header_style=DIM, padding=(0, 1), pad_edge=False)
         table.add_column("Stock", no_wrap=True, ratio=1)
         table.add_column("Last", justify="right", no_wrap=True)
         table.add_column("Chg", justify="right", no_wrap=True)
-        table.add_column("P/E", justify="right", no_wrap=True)
-        table.add_column("1Y", justify="right", no_wrap=True)
+        table.add_column(term_text("P/E", DIM), justify="right", no_wrap=True)
+        table.add_column(term_text("1Y", DIM), justify="right", no_wrap=True)
         from .board import clickable
         for p in peers[:7]:
             table.add_row(Text(display_symbol(p.get("symbol")), style=clickable(p.get("symbol"), CYAN)), num(p.get("ltp")),
@@ -365,7 +380,8 @@ def render_company(detail: dict, width: int) -> Group:
 class StockView(Vertical, can_focus=True):
     BINDINGS = [Binding(key, f"range('{label}')", label, show=False) for key, label, _, _ in RANGES] + [
         Binding("w", "act('watch')", "Watch"), Binding("a", "act('ask')", "Ask AI"), Binding("c", "act('chart')", "Chart"),
-        Binding("r", "act('refresh')", "Refresh")]
+        Binding("r", "act('refresh')", "Refresh"), Binding("comma", "act('prev')", "Prev stock", show=False),
+        Binding("full_stop", "act('next')", "Next stock", show=False), Binding("v", "act('compare')", "Vs peers", show=False)]
 
     class Action(Message):
         def __init__(self, action: str, symbol: str, extra: str | None = None) -> None:
@@ -382,6 +398,12 @@ class StockView(Vertical, can_focus=True):
         self.candles: list[dict] = []
         self.range_label = "1D"
         self.loaded_at = 0.0
+        self.explain = False
+
+    def set_explain(self, on: bool) -> None:
+        self.explain = on
+        if self.symbol:
+            self.render_all()
 
     def compose(self):
         yield Static("", id="stock-head")
@@ -435,9 +457,13 @@ class StockView(Vertical, can_focus=True):
         self.quote = {**(self.quote or {}), **{k: v for k, v in quote.items() if v is not None}}
         self._render_head()
         self.query_one("#stock-quote", Static).update(render_quote(self.detail, self.quote))
+        now = time.time()
         if self.has_class("narrow"):
             self.query_one("#stock-company", Static).update(Group(render_quote(self.detail, self.quote), Text(""),
-                                                                  render_company(self.detail, self._width("#stock-company"))))
+                                                                  render_company(self.detail, self._width("#stock-company"), self.quote)))
+        elif self.detail and now - getattr(self, "_company_at", 0.0) >= 5:
+            self._company_at = now
+            self.query_one("#stock-company", Static).update(render_company(self.detail, self._width("#stock-company"), self.quote))
 
     def set_candles(self, symbol: str, label: str, candles: list[dict]) -> None:
         if symbol != self.symbol or label != self.range_label:
@@ -492,8 +518,8 @@ class StockView(Vertical, can_focus=True):
     def render_all(self) -> None:
         self._render_head()
         self.query_one("#stock-quote", Static).update(render_quote(self.detail, self.quote))
-        self.query_one("#stock-tech", Static).update(render_technicals(self.detail, self.quote, self._width("#stock-tech")))
-        company = render_company(self.detail, self._width("#stock-company"))
+        self.query_one("#stock-tech", Static).update(render_technicals(self.detail, self.quote, self._width("#stock-tech"), self.explain))
+        company = render_company(self.detail, self._width("#stock-company"), self.quote)
         if self.has_class("narrow"):
             company = Group(render_quote(self.detail, self.quote), Text(""), company)
         self.query_one("#stock-company", Static).update(company)

@@ -3,7 +3,7 @@ import platform
 import sys
 from pathlib import Path
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 DEFAULT_SITE = os.environ.get("TIBERIUS_SITE", "https://tiberius.vercel.app")
 
 API_BASE = os.environ.get("MARKET_TERMINAL_API_BASE", "http://localhost:8000")
@@ -31,6 +31,7 @@ STATE_DIR = state_dir()
 WATCHLIST_FILE = STATE_DIR / "watchlist.json"
 PROFILE_FILE = STATE_DIR / "profile.json"
 DESK_FILE = STATE_DIR / "advisor.json"
+UI_FILE = STATE_DIR / "ui.json"
 SESSION_FILE = STATE_DIR / "session.bin"
 LEGACY_WATCHLIST_FILE = Path.home() / ".tiberius" / "watchlist.json"
 

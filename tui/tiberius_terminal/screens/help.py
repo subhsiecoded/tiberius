@@ -14,7 +14,11 @@ KEYS = [
     ("F3", "Charts - watchlist, chart with volume, live quote and depth"),
     ("F4", "tiberius AI chat"),
     ("F5", "Stock - the full page for the last stock you opened"),
-    ("Click", "Any stock name on the board opens its full page"),
+    ("F6", "Learn - 13 beginner lessons and a glossary of every term"),
+    ("x", "Explain mode: plain-English readings on every panel"),
+    ("Ctrl+P", "Find anything: views, actions, lessons, terms, stocks"),
+    ("[  ]", "Previous / next view"),
+    ("Click", "A stock name opens its page; a label (P/E, RSI, PCR...) explains it"),
     ("/", "Type a command"),
     ("?", "This help"),
     ("Ctrl+R", "Refresh everything now"),
@@ -25,18 +29,34 @@ STOCK_KEYS = [
     ("w", "Add to your watchlist"),
     ("a", "Ask tiberius AI for a full analysis"),
     ("c", "Open in the Charts view"),
+    ("v", "Compare with its two closest peers"),
+    (",  .", "Previous / next stock on your watchlist"),
     ("r", "Refresh the page"),
 ]
 DESK_KEYS = [
     ("i s p l", "Intraday, swing, positional, long term"),
+    ("b", "Best ideas across all four holding periods"),
+    ("o", "Sort: tiberius rank, best score, confidence, risk:reward, name"),
+    ("f", "Show all, buys only, or sells only"),
+    ("m", "How the scan picked these ideas"),
     ("e", "Edit capital, risk and positions"),
     ("r", "Rescan"),
-    ("Enter", "Open the idea's chart"),
+    ("Enter / d", "Open the idea's chart / full stock page"),
     ("w", "Add the idea to your watchlist"),
     ("a", "Ask tiberius AI about the idea"),
 ]
+LEARN_KEYS = [
+    ("↑ ↓", "Move through lessons and terms"),
+    ("s", "Search the glossary"),
+    ("n  b", "Next / previous lesson"),
+    ("space", "Show the quick-check answer (marks the lesson read)"),
+]
 COMMANDS = [
     ("RELIANCE", "Open a stock's full page (a bare ticker works)"),
+    ("what is P/E?  /  define vwap", "Explain a term instantly"),
+    ("compare TCS INFY HCLTECH", "Side-by-side comparison with plain-English verdict"),
+    ("best", "Best advisor ideas across all holding periods"),
+    ("explain / learn", "Toggle explain mode / open the Learn tab"),
     ("chart TCS", "Chart a stock in the Charts view"),
     ("add TCS INFY / rm TCS", "Edit the watchlist"),
     ("interval 5m", "Chart resolution: 1m 5m 15m 1h 1d 1w"),
@@ -76,6 +96,8 @@ class HelpScreen(ModalScreen[None]):
             yield Static(_table("Stock page", STOCK_KEYS))
             yield Static("")
             yield Static(_table("Advisor", DESK_KEYS))
+            yield Static("")
+            yield Static(_table("Learn", LEARN_KEYS))
             yield Static("")
             yield Static(_table("Commands", COMMANDS))
             yield Static(Text("\nResearch, not SEBI-registered investment advice. Esc closes.", style=MUTED))

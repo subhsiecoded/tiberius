@@ -16,7 +16,7 @@ _STATUS = {
 }
 
 VIEW_LABELS = [("board", "F1", "Market"), ("desk", "F2", "Advisor"), ("terminal", "F3", "Charts"), ("ai", "F4", "AI"),
-               ("stock", "F5", "Stock")]
+               ("stock", "F5", "Stock"), ("learn", "F6", "Learn")]
 
 
 def session_progress(width: int = 10) -> tuple[str, str]:
@@ -36,6 +36,7 @@ class Banner(Static):
     view = reactive("board")
     market_label = reactive("")
     stock_label = reactive("")
+    explain = reactive(False)
 
     def __init__(self, site_label: str = "", **kwargs):
         super().__init__(**kwargs)
@@ -59,6 +60,9 @@ class Banner(Static):
             else:
                 text.append(f" {fkey}", style=GOLD)
                 text.append(f" {shown} ", style=MUTED)
+        if self.explain:
+            text.append(" x ", style=GOLD)
+            text.append("explain ", style=f"bold #000000 on {GOLD}" if not compact else GOLD)
         return text
 
     def render(self) -> Text:
