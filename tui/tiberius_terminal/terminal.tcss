@@ -321,6 +321,8 @@ DataTable > .datatable--hover {
 
 #learn-list {
     height: 1fr;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
     border: none;
     background: #000000;
     scrollbar-size-vertical: 1;

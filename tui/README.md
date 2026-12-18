@@ -45,7 +45,7 @@ Your session lasts as long as a website session and is stored only on your compu
 | F3 | Charts: watchlist, price chart with volume, live quote with market depth |
 | F4 | tiberius AI chat, with the steps it took while it thinks |
 | F5 | Stock: the full page for a stock (see below) |
-| F6 | Learn: 13 beginner lessons and a searchable glossary of every term, with live examples from today's market |
+| F6 | Learn: the full stock market course (12 modules, 69 lessons, quizzes) and a searchable glossary of every term |
 | x | Explain mode: a plain-English reading on every panel |
 | Ctrl+P | Find anything: views, actions, lessons, terms and stocks |
 | [ ] | Previous / next view |
@@ -57,6 +57,24 @@ Your session lasts as long as a website session and is stored only on your compu
 Type any stock (`RELIANCE`, `TCS`, `HDFCBANK`) or click its name anywhere on the board to open its full page: live price, day and 52-week ranges, quote and order book, returns from 1 day to 5 years, risk, chart for 1D 5D 1M 6M 1Y 5Y (keys 1 to 6) with volume, technicals (trend, RSI, MACD, moving averages, ATR, Bollinger bands, pivot levels), valuation, financials, analyst targets, results and dividend dates, industry peers, news and a company profile. An "In plain English" block sums the stock up: trend, momentum, valuation against peers, quality, debt, risk, income and analyst views. On that page `w` adds it to your watchlist, `a` asks tiberius AI for a full analysis, `c` opens it in Charts, `v` compares it with its closest peers, and `,` `.` step through your watchlist.
 
 Click any label (P/E, RSI, PCR, VWAP...) anywhere to see what it means.
+
+In Learn, `n` and `b` move to the next and previous lesson, `m` jumps to the next module, `1` to `4` answer the quiz, `r` retakes it, `s` searches lessons and terms and `g` opens the glossary. Your progress and quiz scores are saved, and the same course is on the website at /learn (type `learn` or `define vwap` in its command bar).
+
+The course runs from what a share is to options Greeks and portfolio construction:
+
+| Module | Covers |
+|---|---|
+| 1 Foundations | Shares, IPOs, who runs the market, how an order travels, market hours, indices |
+| 2 Prices, orders and costs | Order book, order types, quotes, every charge and tax, corporate actions |
+| 3 Market mood and the economy | Bull and bear, breadth, FII and DII flows, rates, inflation, rupee, global cues, sectors |
+| 4 Reading a company | Income statement, balance sheet, cash flow, ratios, results season |
+| 5 Valuation | P/E and PEG, other multiples, DCF, peers, moats and governance |
+| 6 and 7 Technical analysis | Trends, support and resistance, volume, moving averages, patterns, RSI, MACD, ATR, VWAP, rules-based setups |
+| 8 Trading | Trade plans, position sizing, expectancy, psychology, leverage |
+| 9 Derivatives | Futures, options, Greeks, the option chain, strategies, expiry |
+| 10 Investing | Styles, mutual funds and ETFs, SIPs and XIRR, allocation, risk, tax |
+| 11 Advanced | Microstructure, factors, backtesting traps, event-driven trades, IPOs, scams, bonds, gold and REITs |
+| 12 Putting it together | A daily routine, a full stock analysis, portfolio review, judging any tip, your own process |
 
 On the advisor desk: `i` `s` `p` `l` switch the holding period, `b` shows the best ideas across all four, `o` changes the sort, `f` shows buys or sells only, `m` explains how the scan picked them, `e` edits capital and risk, `r` rescans, Enter opens the idea's chart, `d` its full stock page, `w` adds it to your watchlist and `a` asks tiberius AI about it.
 
@@ -110,6 +128,12 @@ pip install -e .
 pip install pytest pytest-asyncio starlette uvicorn
 python -m pytest -q
 python main.py
+```
+
+The course lives in `learn/course/*.md`. After editing a lesson, rebuild it for both the terminal and the website (from the repo root):
+
+```bash
+python learn/build.py
 ```
 
 Rebuild the installable package after changes (from the repo root):

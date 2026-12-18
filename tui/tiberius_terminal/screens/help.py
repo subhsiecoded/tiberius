@@ -14,7 +14,7 @@ KEYS = [
     ("F3", "Charts - watchlist, chart with volume, live quote and depth"),
     ("F4", "tiberius AI chat"),
     ("F5", "Stock - the full page for the last stock you opened"),
-    ("F6", "Learn - 13 beginner lessons and a glossary of every term"),
+    ("F6", "Learn - a 69-lesson course with quizzes, and a glossary of every term"),
     ("x", "Explain mode: plain-English readings on every panel"),
     ("Ctrl+P", "Find anything: views, actions, lessons, terms, stocks"),
     ("[  ]", "Previous / next view"),
@@ -47,9 +47,11 @@ DESK_KEYS = [
 ]
 LEARN_KEYS = [
     ("↑ ↓", "Move through lessons and terms"),
-    ("s", "Search the glossary"),
-    ("n  b", "Next / previous lesson"),
-    ("space", "Show the quick-check answer (marks the lesson read)"),
+    ("n  b", "Next / previous lesson (n from the overview starts your next unread lesson)"),
+    ("m", "Jump to the next module"),
+    ("1 2 3 4", "Answer the current quiz question"),
+    ("r", "Retake the lesson's quiz"),
+    ("s  g", "Search lessons and terms / open the glossary"),
 ]
 COMMANDS = [
     ("RELIANCE", "Open a stock's full page (a bare ticker works)"),

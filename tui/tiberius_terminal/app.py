@@ -387,7 +387,13 @@ class TiberiusApp(App):
         meta = event.style.meta if event.style else {}
         symbol = meta.get("symbol") if meta else None
         term = meta.get("term") if meta else None
-        if term:
+        lesson = meta.get("lesson") if meta else None
+        if lesson:
+            event.stop()
+            if len(self.screen_stack) > 1 and not isinstance(self.screen, LoginScreen):
+                self.pop_screen()
+            self.open_lesson(lesson)
+        elif term:
             event.stop()
             self.show_term(term)
         elif symbol:

@@ -141,24 +141,27 @@ def save_profile(profile: dict) -> None:
         pass
 
 
-UI_DEFAULTS = {"explain": True, "lessons_read": []}
+UI_DEFAULTS = {"explain": True, "lessons_read": [], "quiz": {}}
 
 
 def load_ui() -> dict:
     try:
         data = json.loads(config.UI_FILE.read_text())
     except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return dict(UI_DEFAULTS, lessons_read=[])
+        return dict(UI_DEFAULTS, lessons_read=[], quiz={})
     if not isinstance(data, dict):
-        return dict(UI_DEFAULTS, lessons_read=[])
-    read = [str(x) for x in data.get("lessons_read") or [] if isinstance(x, str)][:100]
-    return {"explain": bool(data.get("explain", True)), "lessons_read": read}
+        return dict(UI_DEFAULTS, lessons_read=[], quiz={})
+    read = [str(x) for x in data.get("lessons_read") or [] if isinstance(x, str)][:500]
+    quiz = {str(k): [int(v[0]), int(v[1])] for k, v in (data.get("quiz") or {}).items()
+            if isinstance(v, list) and len(v) == 2 and all(isinstance(n, int) for n in v)} if isinstance(data.get("quiz"), dict) else {}
+    return {"explain": bool(data.get("explain", True)), "lessons_read": read, "quiz": quiz}
 
 
 def save_ui(settings: dict) -> None:
     try:
         config.STATE_DIR.mkdir(parents=True, exist_ok=True)
         config.UI_FILE.write_text(json.dumps({"explain": bool(settings.get("explain", True)),
-                                              "lessons_read": list(dict.fromkeys(settings.get("lessons_read") or []))[:100]}))
+                                              "lessons_read": list(dict.fromkeys(settings.get("lessons_read") or []))[:500],
+                                              "quiz": dict(list((settings.get("quiz") or {}).items())[:500])}))
     except OSError:
         pass

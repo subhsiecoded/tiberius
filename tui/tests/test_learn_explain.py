@@ -8,9 +8,8 @@ os.environ.setdefault("TIBERIUS_HOME", tempfile.mkdtemp())
 from rich.console import Console
 
 from fake_site import BOARD, CODE, MODEL_STATUS, STATE, STOCK, FakeSite, advisor, quote
-from tiberius_terminal import explain, glossary, storage
+from tiberius_terminal import course, explain, glossary, storage
 from tiberius_terminal.client import Target
-from tiberius_terminal.lessons import BY_ID, LESSONS
 from tiberius_terminal.screens.compare import compare_table, verdict
 from tiberius_terminal.widgets import desk, learn
 
@@ -29,10 +28,22 @@ def test_glossary_is_consistent():
         for key in term.related:
             assert key in glossary.TERMS, (term.key, key)
         assert "\u2014" not in term.body + term.short + term.read
-    for lesson in LESSONS:
-        for key in lesson.terms:
-            assert key in glossary.TERMS, (lesson.id, key)
-        assert "\u2014" not in " ".join(lesson.paragraphs)
+    for lesson in course.lessons():
+        for key in lesson["terms"]:
+            assert key in glossary.TERMS, (lesson["id"], key)
+        for q in lesson["quiz"]:
+            assert 0 <= q["answer"] < len(q["options"]) and q["why"]
+
+
+def test_course_is_complete_and_ordered():
+    stats = course.load()["stats"]
+    assert stats["modules"] == 12 and stats["lessons"] >= 60 and stats["questions"] >= 120
+    levels = [m["level"] for m in course.modules()]
+    assert levels[0] == "Beginner" and levels[-1] == "Advanced"
+    assert course.neighbour("m01-06", 1)["id"] == "m02-01"
+    assert course.neighbour(course.lessons()[-1]["id"], 1) is None
+    assert course.progress(["m01-01", "m01-02"])["modules"]["m01"][0] == 2
+    assert course.next_unread(["m01-01"])["id"] == "m01-02"
 
 
 def test_every_screen_label_has_a_definition():
@@ -91,8 +102,13 @@ def test_term_and_lesson_render_with_live_examples():
     assert "Right now" in pcr and "PCR 1.12" in pcr
     pe = text_of(learn.render_term(glossary.get("pe"), ctx))
     assert "TCS: P/E 31.2" in pe and "Related" in pe
-    lesson = text_of(learn.render_lesson(BY_ID["l10"], ctx, False, True))
-    assert "100 shares" in lesson and "Quick check" in lesson
+    lesson = course.lesson("m08-03")
+    fresh = text_of(learn.render_lesson(lesson, ctx, False, {}))
+    assert "Quantity = (capital × risk %)" in fresh and "Check yourself" in fresh and "press 1-3 to answer" in fresh
+    answered = text_of(learn.render_lesson(lesson, ctx, True, {0: lesson["quiz"][0]["answer"], 1: 0}, [1, 2]))
+    assert "Correct." in answered and "Score" in answered and "✓ done" in answered
+    sizing = text_of(learn.render_lesson(course.lesson("m02-02"), ctx, False, {}))
+    assert "Stop-loss market (SL-M)" in sizing
 
 
 def test_advisor_head_shows_model_exposure_and_plan():
@@ -117,9 +133,9 @@ def test_compare_marks_the_best():
 
 
 def test_ui_settings_round_trip():
-    storage.save_ui({"explain": False, "lessons_read": ["l1", "l1", "l2"]})
-    assert storage.load_ui() == {"explain": False, "lessons_read": ["l1", "l2"]}
-    storage.save_ui({"explain": True, "lessons_read": []})
+    storage.save_ui({"explain": False, "lessons_read": ["m01-01", "m01-01", "m01-02"], "quiz": {"m01-01": [2, 2]}})
+    assert storage.load_ui() == {"explain": False, "lessons_read": ["m01-01", "m01-02"], "quiz": {"m01-01": [2, 2]}}
+    storage.save_ui({"explain": True, "lessons_read": [], "quiz": {}})
 
 
 def test_full_app_learn_explain_best_and_compare():
@@ -169,9 +185,15 @@ def test_full_app_learn_explain_best_and_compare():
                 learn_view = app.query_one("#learn-view")
                 assert learn_view.current == ("term", "pcr")
                 await pilot.press("n")
-                await pilot.press("space")
+                await pilot.pause(0.2)
+                assert learn_view.current == ("lesson", "m01-01")
+                first = course.lesson("m01-01")["quiz"]
+                await pilot.press(str(first[0]["answer"] + 1))
+                await pilot.press("1")
                 await pilot.pause(0.3)
-                assert learn_view.current == ("lesson", "l1") and "l1" in learn_view.read
+                assert "m01-01" in learn_view.read and learn_view.scores["m01-01"][1] == 2
+                await pilot.press("m")
+                assert learn_view.current == ("lesson", "m02-01")
                 await pilot.press("slash", *list("compare tcs infy"), "enter")
                 await pilot.pause(2.0)
                 assert isinstance(app.screen, CompareScreen) and len(app.screen.details) == 2

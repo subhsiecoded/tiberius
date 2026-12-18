@@ -4,7 +4,7 @@ from textual.command import DiscoveryHit, Hit, Hits, Provider
 
 from . import glossary
 from .fmt import display_symbol
-from .lessons import LESSONS
+from . import course
 
 
 class TiberiusCommands(Provider):
@@ -16,7 +16,7 @@ class TiberiusCommands(Provider):
             ("Charts", "F3 · watchlist and full chart", partial(app.action_view, "terminal")),
             ("Ask tiberius AI", "F4 · chat about anything in the market", app.action_ai),
             ("Stock page", "F5 · the last stock you opened", partial(app.action_view, "stock")),
-            ("Learn", "F6 · lessons and glossary for beginners", partial(app.action_view, "learn")),
+            ("Learn: the stock market course", "F6 · 69 lessons, quizzes and a glossary", partial(app.action_view, "learn")),
             ("Toggle explain mode", "x · plain-English readings on every panel", app.action_toggle_explain),
             ("Advisor: best ideas across all horizons", "b on F2", app.palette_best),
             ("Advisor: intraday ideas", "i on F2", partial(app.palette_horizon, "intraday")),
@@ -31,8 +31,8 @@ class TiberiusCommands(Provider):
         if getattr(app, "stock_symbol", ""):
             name = display_symbol(app.stock_symbol)
             out.append((f"Compare {name} with its peers", "v on the stock page", partial(app.compare_with_peers, app.stock_symbol)))
-        for i, lesson in enumerate(LESSONS, 1):
-            out.append((f"Lesson {i}: {lesson.title}", "Learn", partial(app.open_lesson, lesson.id)))
+        for lesson in course.lessons():
+            out.append((f"Lesson {lesson['code']}: {lesson['title']}", f"Learn · ~{lesson['minutes']} min", partial(app.open_lesson, lesson["id"])))
         for term in glossary.TERMS.values():
             out.append((f"What is {term.name}?", term.short, partial(app.show_term, term.key)))
         symbols = list(dict.fromkeys([*getattr(app, "watched", []), *getattr(app, "board_symbols", lambda: [])()]))

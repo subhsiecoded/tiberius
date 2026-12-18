@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MarketChart from "./market-chart";
@@ -106,13 +107,13 @@ function parseCommand(raw) {
     if (!parts.length)
         return { verb: "", args: [] };
     const verb = parts[0].toLowerCase();
-    const known = new Set(["add", "watch", "rm", "remove", "unwatch", "select", "sel", "search", "find", "india", "movers", "india-movers", "screener", "nse", "news", "interval", "int", "ai-suggest", "ai", "ask", "research", "deep", "chat", "briefing", "profile", "ipo", "ipos", "board", "dashboard", "terminal", "quit", "exit", "help", "?"]);
+    const known = new Set(["add", "watch", "rm", "remove", "unwatch", "select", "sel", "search", "find", "india", "movers", "india-movers", "screener", "nse", "news", "interval", "int", "ai-suggest", "ai", "ask", "research", "deep", "chat", "briefing", "profile", "ipo", "ipos", "board", "dashboard", "terminal", "quit", "exit", "help", "?", "learn", "course", "define", "glossary"]);
     if (!known.has(verb)) {
         if (parts.length >= 3 || /\?\s*$/.test(raw))
             return { verb: "ask", args: parts };
         return { verb: "select", args: [parts[0].toUpperCase()] };
     }
-    const keepCase = ["search", "find", "india", "ai-suggest", "ai", "ask", "research", "deep", "chat"];
+    const keepCase = ["search", "find", "india", "ai-suggest", "ai", "ask", "research", "deep", "chat", "learn", "course", "define", "glossary"];
     return { verb, args: parts.slice(1).map((value) => keepCase.includes(verb) ? value : value.toUpperCase()) };
 }
 const AI_KEYWORDS = new Set(["india", "nse", "watchlist", "wl"]);
@@ -981,6 +982,11 @@ export default function Terminal() {
         const commandRequestId = ++sideRequestId.current;
         setSideLoading(false);
         setSideError("");
+        if (["learn", "course", "define", "glossary"].includes(verb)) {
+            const topic = args.join(" ").trim();
+            window.location.assign(topic ? `/learn#search/${encodeURIComponent(topic)}` : verb === "glossary" ? "/learn#glossary" : "/learn");
+            return;
+        }
         if (["advisor", "ideas", "trades", "desk"].includes(verb)) {
             showView("advisor");
             setFeedback("advisor - intraday, swing, positional and long-term ideas sized for you");
@@ -1220,7 +1226,7 @@ export default function Terminal() {
             const cls = !connected ? status : session === "closed" ? "idle" : "live";
             const label = !connected ? status.charAt(0).toUpperCase() + status.slice(1) : session === "open" ? "Live" : session === "pre-open" ? "Pre-open" : "Market closed";
             return <><span className={`status-dot ${cls}`} title={connected ? (session === "closed" ? "Showing the last traded prices" : "Prices update in real time while the market is open") : undefined}/> <span className={`status-label ${cls}`}>{label}</span></>;
-        })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><button className="logout-button ask-button" onClick={() => openAdvisor("chat")}>Ask tiberius AI</button><button className="logout-button" onClick={signOut}>Sign out</button></div>
+        })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><Link className="logout-button" href="/learn">Learn</Link><button className="logout-button ask-button" onClick={() => openAdvisor("chat")}>Ask tiberius AI</button><button className="logout-button" onClick={signOut}>Sign out</button></div>
       </header>
 
       {deskOpen ? <PanelBoundary name="advisor"><AdvisorDesk load={api} profile={advisorProfile} onProfile={saveProfile}
@@ -1504,6 +1510,7 @@ function HelpOverlay({ onClose }) {
         ["ipo", "Open and upcoming IPOs with price bands, dates and subscription"],
         ["board", "Market board: live NSE/BSE indices, Nifty 50 heatmap, breadth, sectors, movers, market depth"],
         ["terminal", "Back to the watchlist, chart and research panels"],
+        ["learn [topic] / define <term>", "Open the stock market course: 69 lessons with quizzes and a glossary, e.g. `define vwap`"],
         ["profile", "Save your amount, SIP, horizon and risk so every answer is sized for you (stored in this browser)"],
         ["ai-suggest", "AI ranking of your watchlist with a risk-capped allocation, 5/10/20-day consensus and its out-of-sample track record"],
         ["ai-suggest <plain English>", "e.g. `ai-suggest I have 2 lakh for 3 years, what should I buy` - hands the question to the advisor"],
