@@ -225,6 +225,27 @@ class ApiClient:
     async def get_india_screener(self, **params) -> dict:
         return await self._get("market/india/screener", _request_timeout=95.0, **params)
 
+    async def news_top(self, hours: int = 24) -> dict:
+        return await self._get("research/news/top", hours=hours, limit=25)
+
+    async def news_trends(self, hours: int = 24) -> dict:
+        return await self._get("research/news/trends", hours=hours)
+
+    async def news_company(self, symbol: str) -> dict:
+        return await self._get(f"research/news/company/{quote(symbol, safe='')}")
+
+    async def brief(self) -> dict:
+        return await self._get("research/brief", _request_timeout=60.0)
+
+    async def compare(self, symbols: list[str], range_: str = "1y") -> dict:
+        return await self._get("research/compare", symbols=",".join(symbols), range=range_)
+
+    async def backtest(self, symbol: str, strategy: str, params: dict, range_: str = "5y", cost: float = 0.1) -> dict:
+        return await self._get(f"research/backtest/{quote(symbol, safe='')}", strategy=strategy, range=range_, cost=cost, **params)
+
+    async def portfolio(self, holdings: str, range_: str = "1y") -> dict:
+        return await self._get("research/portfolio", holdings=holdings, range=range_)
+
     async def get_news(self, symbol: str) -> dict:
         return await self._get(f"market/news/{quote(symbol, safe='')}")
 

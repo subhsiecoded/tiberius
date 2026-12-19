@@ -64,15 +64,15 @@ class AdvisorScreen(ModalScreen[None]):
     DEFAULT_CSS = """
     AdvisorScreen { align: center middle; background: #000000 60%; }
     #advisor-window { width: 96%; height: 94%; border: round #2b2b2b; background: #000000; }
-    #advisor-title { height: 1; background: #101010; color: #e8e8e8; text-style: bold; padding: 0 1; }
+    #advisor-title { height: 1; background: #101010; color: $foreground; text-style: bold; padding: 0 1; }
     #advisor-log { height: 1fr; padding: 0 1; }
-    #advisor-log Markdown { margin: 0 0 1 0; background: #000000; color: #e8e8e8; }
+    #advisor-log Markdown { margin: 0 0 1 0; background: #000000; color: $foreground; }
     .advisor-you { color: #ffa028; margin: 1 0 0 0; }
-    .advisor-meta { color: #8a8a8a; margin: 0 0 1 0; }
+    .advisor-meta { color: $text-muted; margin: 0 0 1 0; }
     .advisor-busy { color: #ffa028; }
-    #advisor-input { dock: bottom; border: tall #2b2b2b; background: #101010; color: #e8e8e8; }
+    #advisor-input { dock: bottom; border: tall #2b2b2b; background: #101010; color: $foreground; }
     #advisor-input:focus { border: tall #ffa028; }
-    #advisor-help { dock: bottom; height: 1; color: #8a8a8a; padding: 0 1; }
+    #advisor-help { dock: bottom; height: 1; color: $text-muted; padding: 0 1; }
     """
 
     def __init__(self, api: ApiClient, history: list[dict], first_question: str | None = None,

@@ -12,14 +12,32 @@ ALIASES = {
     "BZ=F": "BRENT", "INR=X": "USD/INR", "USDINR=X": "USD/INR",
 }
 
+THEMES = ("classic", "terminal")
+
+
+def saved_theme() -> str:
+    import json
+    import os
+    name = os.environ.get("TIBERIUS_THEME", "").strip().lower()
+    if name in THEMES:
+        return name
+    try:
+        from .config import UI_FILE
+        data = json.loads(UI_FILE.read_text(encoding="utf-8"))
+        return data.get("theme") if data.get("theme") in THEMES else "classic"
+    except (OSError, ValueError, AttributeError):
+        return "classic"
+
+
+THEME_NAME = saved_theme()
 UP = "#2ee07a"
 DOWN = "#ff4d4d"
 GOLD = "#ffa028"
 AMBER = GOLD
-PAPER = "#e8e8e8"
-WHITE = "#ffffff"
-MUTED = "#8a8a8a"
-DIM = "#4a4a4a"
+if THEME_NAME == "terminal":
+    PAPER, WHITE, SECONDARY, MUTED, DIM = "#ffb340", "#ffd27a", "#e09a35", "#a77d3c", "#5a4520"
+else:
+    PAPER, WHITE, SECONDARY, MUTED, DIM = "#e8e8e8", "#ffffff", "#c4c4c4", "#8a8a8a", "#4a4a4a"
 CYAN = "#5ccfe6"
 RULE = "#2b2b2b"
 PANEL = "#0a0a0a"

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.config import Settings, get_settings
 from app.models.schemas import Candle, Quote
 from app.rate_limit import limiter
-from app.services import branding, finnhub_client, indicators, ipo_feed, live_quotes, market_data, yahoo_client
+from app.services import branding, indicators, ipo_feed, live_quotes, market_data, yahoo_client
 from app.services.upstox import feed as upstox_feed
 from app.services.india_screener import ScreenerUnavailable, screen_india
 from app.services.cache import get_staleness
@@ -204,16 +204,14 @@ async def get_stock_detail(request: Request, symbol: str) -> dict:
 @router.get("/news/{symbol}")
 @limiter.limit("30/minute")
 async def get_news(request: Request, symbol: str) -> dict:
-    settings = get_settings()
-    if not settings.finnhub_api_key:
-        return {"configured": False, "items": []}
-    try:
-        items = await finnhub_client.get_company_news(settings.finnhub_api_key, symbol.upper())
-    except (httpx.HTTPError, httpx.TimeoutException) as exc:
-        raise HTTPException(
-            status_code=503, detail="News provider unreachable - try again shortly"
-        ) from exc
-    return {"configured": True, "items": items}
+    from app.services import newsroom
+    sym = normalize_symbol(symbol)
+    if sym is None:
+        raise HTTPException(status_code=422, detail="Invalid ticker symbol")
+    payload = await newsroom.company_news(sym, 15)
+    return {"configured": True, "symbol": sym, "items": [
+        {"id": i["id"], "headline": i["title"], "url": i["url"], "source": i["publisher"], "published": i["published"],
+         "summary": i.get("summary") or "", "tone": i.get("tone")} for i in payload["items"]]}
 
 
 @router.get("/board")

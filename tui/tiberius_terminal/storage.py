@@ -141,20 +141,63 @@ def save_profile(profile: dict) -> None:
         pass
 
 
-UI_DEFAULTS = {"explain": True, "lessons_read": [], "quiz": {}}
+UI_DEFAULTS = {"explain": True, "lessons_read": [], "quiz": {}, "theme": "classic", "portfolio": [], "alerts": []}
+ALERT_KINDS = ("above", "below", "move")
+
+
+def _num(value) -> float | None:
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n == n and n not in (float("inf"), float("-inf")) else None
+
+
+def clean_holdings(rows) -> list[dict]:
+    out, seen = [], set()
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        symbol = str(row.get("symbol") or "").strip().upper()[:32]
+        qty, avg = _num(row.get("qty")), _num(row.get("avg"))
+        if not symbol or symbol in seen or not qty or qty <= 0:
+            continue
+        seen.add(symbol)
+        out.append({"symbol": symbol, "qty": qty, "avg": avg if avg and avg > 0 else None})
+    return out[:30]
+
+
+def clean_alerts(rows) -> list[dict]:
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        symbol = str(row.get("symbol") or "").strip().upper()[:32]
+        value = _num(row.get("value"))
+        if not symbol or row.get("kind") not in ALERT_KINDS or not value or value <= 0:
+            continue
+        out.append({"id": str(row.get("id") or len(out))[:24], "symbol": symbol, "kind": row["kind"], "value": value,
+                    "fired_at": _num(row.get("fired_at")), "fired_price": _num(row.get("fired_price"))})
+    return out[:50]
+
+
+def _ui_fresh() -> dict:
+    return dict(UI_DEFAULTS, lessons_read=[], quiz={}, portfolio=[], alerts=[])
 
 
 def load_ui() -> dict:
     try:
         data = json.loads(config.UI_FILE.read_text())
     except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return dict(UI_DEFAULTS, lessons_read=[], quiz={})
+        return _ui_fresh()
     if not isinstance(data, dict):
-        return dict(UI_DEFAULTS, lessons_read=[], quiz={})
+        return _ui_fresh()
     read = [str(x) for x in data.get("lessons_read") or [] if isinstance(x, str)][:500]
     quiz = {str(k): [int(v[0]), int(v[1])] for k, v in (data.get("quiz") or {}).items()
             if isinstance(v, list) and len(v) == 2 and all(isinstance(n, int) for n in v)} if isinstance(data.get("quiz"), dict) else {}
-    return {"explain": bool(data.get("explain", True)), "lessons_read": read, "quiz": quiz}
+    theme = data.get("theme") if data.get("theme") in ("classic", "terminal") else "classic"
+    return {"explain": bool(data.get("explain", True)), "lessons_read": read, "quiz": quiz, "theme": theme,
+            "portfolio": clean_holdings(data.get("portfolio")), "alerts": clean_alerts(data.get("alerts"))}
 
 
 def save_ui(settings: dict) -> None:
@@ -162,6 +205,9 @@ def save_ui(settings: dict) -> None:
         config.STATE_DIR.mkdir(parents=True, exist_ok=True)
         config.UI_FILE.write_text(json.dumps({"explain": bool(settings.get("explain", True)),
                                               "lessons_read": list(dict.fromkeys(settings.get("lessons_read") or []))[:500],
-                                              "quiz": dict(list((settings.get("quiz") or {}).items())[:500])}))
+                                              "quiz": dict(list((settings.get("quiz") or {}).items())[:500]),
+                                              "theme": settings.get("theme") if settings.get("theme") in ("classic", "terminal") else "classic",
+                                              "portfolio": clean_holdings(settings.get("portfolio")),
+                                              "alerts": clean_alerts(settings.get("alerts"))}))
     except OSError:
         pass

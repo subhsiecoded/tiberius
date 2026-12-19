@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "lint": "eslint .",
-    "test": "node --import ./tests/register.mjs --test tests/access.test.mjs tests/session.test.mjs tests/email.test.mjs",
+    "test": "node --import ./tests/register.mjs --test tests/access.test.mjs tests/session.test.mjs tests/email.test.mjs tests/gateway.test.mjs tests/functions.test.mjs",
     "totp:setup": "node scripts/totp-setup.mjs",
     "email:art": "python3 scripts/email-art/build.py",
     "email:validate": "node --import ./tests/register.mjs scripts/email-art/validate-amp.mjs"

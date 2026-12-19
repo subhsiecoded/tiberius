@@ -19,8 +19,8 @@ class DeskSettingsScreen(ModalScreen[dict | None]):
     DEFAULT_CSS = """
     DeskSettingsScreen { align: center middle; background: #000000 60%; }
     #settings-card { width: 60; height: auto; padding: 1 2; border: round #2b2b2b; background: #0c0c0c; }
-    #settings-title { color: #e8e8e8; text-style: bold; margin-bottom: 1; }
-    .settings-label { color: #8a8a8a; height: 1; }
+    #settings-title { color: $foreground; text-style: bold; margin-bottom: 1; }
+    .settings-label { color: $text-muted; height: 1; }
     #settings-card Input, #settings-card Select { margin-bottom: 1; }
     #settings-error { color: #ff4d4d; height: auto; }
     #settings-buttons { height: 3; }

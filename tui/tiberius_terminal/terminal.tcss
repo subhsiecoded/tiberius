@@ -1,12 +1,12 @@
 Screen {
     background: #000000;
-    color: #e8e8e8;
+    color: $foreground;
 }
 
 #banner {
     height: 1;
     background: #0a0a0a;
-    color: #e8e8e8;
+    color: $foreground;
 }
 
 #views {
@@ -16,7 +16,7 @@ Screen {
 #ticker-tape {
     height: 1;
     background: #0a0a0a;
-    color: #c4c4c4;
+    color: $secondary;
 }
 
 CommandBar {
@@ -39,7 +39,7 @@ CommandBar {
     height: 1;
     padding: 0;
     background: #000000;
-    color: #e8e8e8;
+    color: $foreground;
 }
 
 #command-input:focus {
@@ -48,30 +48,30 @@ CommandBar {
 
 #command-output {
     height: 1;
-    color: #8a8a8a;
+    color: $text-muted;
     padding: 0 0 0 2;
 }
 
 Footer {
     background: #101010;
-    color: #8a8a8a;
+    color: $text-muted;
 }
 
 DataTable {
     background: #000000;
-    color: #e8e8e8;
+    color: $foreground;
     scrollbar-size-vertical: 1;
 }
 
 DataTable > .datatable--header {
     background: #101010;
-    color: #8a8a8a;
+    color: $text-muted;
     text-style: none;
 }
 
 DataTable > .datatable--cursor {
     background: #3d2600;
-    color: #e8e8e8;
+    color: $foreground;
 }
 
 DataTable > .datatable--hover {
@@ -80,7 +80,7 @@ DataTable > .datatable--hover {
 
 .section-title {
     height: 1;
-    color: #8a8a8a;
+    color: $text-muted;
     padding: 0 1;
 }
 
@@ -118,7 +118,7 @@ DataTable > .datatable--hover {
 
 #indicators-row {
     height: 1;
-    color: #8a8a8a;
+    color: $text-muted;
 }
 
 #side-panel {
@@ -293,7 +293,7 @@ DataTable > .datatable--hover {
 }
 
 .muted {
-    color: #8a8a8a;
+    color: $text-muted;
 }
 
 #learn-view {
@@ -312,7 +312,7 @@ DataTable > .datatable--hover {
     height: 1;
     padding: 0 1;
     background: #101010;
-    color: #e8e8e8;
+    color: $foreground;
 }
 
 #learn-search:focus {
@@ -351,4 +351,59 @@ DataTable > .datatable--hover {
 
 #learn-view.very-narrow #learn-nav {
     width: 28;
+}
+
+#functions-view {
+    height: 1fr;
+}
+
+#fn-wrap {
+    height: 1fr;
+}
+
+#fn-list {
+    width: 24;
+    height: 1fr;
+    border: solid #262626;
+    background: #000000;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+    scrollbar-size-vertical: 1;
+}
+
+#fn-list > .option-list--option-highlighted {
+    background: #3d2600;
+}
+
+#fn-main {
+    width: 1fr;
+    height: 1fr;
+}
+
+#fn-input {
+    border: tall #2b2b2b;
+    background: #101010;
+    color: $foreground;
+    height: 3;
+}
+
+#fn-input:focus {
+    border: tall #ffa028;
+    background: #1a1206;
+}
+
+#fn-title {
+    height: 1;
+    padding: 0 1;
+}
+
+#fn-body {
+    height: 1fr;
+    border: solid #262626;
+    padding: 0 2;
+    scrollbar-size-vertical: 1;
+}
+
+#functions-view.very-narrow #fn-list {
+    display: none;
 }

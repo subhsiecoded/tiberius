@@ -122,7 +122,7 @@ The browser command bar supports the TUI command vocabulary:
 | `india` / `india reliance` | Browse or search NSE equities |
 | `movers gainers` / `losers` / `active` | Global/US movers in the side panel |
 | `india-movers gainers` | Full-screen NSE screener; also `losers`, `active`, `turnover`, `unusual-volume`, `all` |
-| `news` | News for the selected symbol (requires backend `FINNHUB_API_KEY`) |
+| `news` | News for the selected symbol from Indian business publishers |
 | `interval 1m` | Set chart interval; valid values: `1m`, `5m`, `15m`, `1h`, `1d`, `1w` |
 | `help` | Show command reference |
 

@@ -9,7 +9,7 @@ from textual.containers import Horizontal
 from textual.theme import Theme
 from textual.widgets import ContentSwitcher, DataTable, Footer, Input
 
-from . import config, glossary, storage
+from . import config, fmt, glossary, storage
 from .client import ApiClient, ApiError, Target
 from .commands import TiberiusCommands
 from .fmt import display_symbol, market_session
@@ -29,6 +29,8 @@ from .widgets.chart import ChartPanel
 from .widgets.command_bar import CommandBar, looks_like_question
 from .widgets.desk import HORIZONS, DeskView
 from .widgets.learn import LearnView
+from .widgets.functions import FunctionsView, render_alerts, render_backtest, render_brief, render_company, render_compare, render_func, render_portfolio, render_top, render_trends
+from . import functions as fn
 from .widgets.side_panel import SidePanel
 from .widgets.stock import RANGES, StockView
 from .widgets.ticker_tape import TickerTape
@@ -36,36 +38,25 @@ from .widgets.watchlist import WatchlistPanel
 
 NARROW_WIDTH = 110
 VERY_NARROW_WIDTH = 70
-THEME = Theme(
-    name="tiberius",
-    primary="#ffa028",
-    secondary="#c4c4c4",
-    accent="#ffa028",
-    warning="#ffa028",
-    error="#ff4d4d",
-    success="#2ee07a",
-    foreground="#e8e8e8",
-    background="#000000",
-    surface="#101010",
-    panel="#161616",
-    dark=True,
-    variables={
-        "block-cursor-background": "#3d2600",
-        "block-cursor-foreground": "#e8e8e8",
-        "footer-key-foreground": "#ffa028",
-        "footer-description-foreground": "#8a8a8a",
-        "input-selection-background": "#ffa028 35%",
-        "scrollbar": "#2b2b2b",
-        "scrollbar-hover": "#4a4a4a",
-        "scrollbar-active": "#ffa028",
-        "scrollbar-background": "#000000",
-        "scrollbar-corner-color": "#000000",
-        "markdown-h1-color": "#e8e8e8",
-        "markdown-h2-color": "#e8e8e8",
-        "markdown-h3-color": "#ffa028",
-        "link-color": "#ffa028",
-    },
-)
+def make_theme(name: str, paper: str, secondary: str, muted: str, dim: str) -> Theme:
+    return Theme(
+        name=name, primary="#ffa028", secondary=secondary, accent="#ffa028", warning="#ffa028", error="#ff4d4d",
+        success="#2ee07a", foreground=paper, background="#000000", surface="#101010", panel="#161616", dark=True,
+        variables={
+            "block-cursor-background": "#3d2600", "block-cursor-foreground": paper,
+            "footer-key-foreground": "#ffa028", "footer-description-foreground": muted,
+            "input-selection-background": "#ffa028 35%", "scrollbar": "#2b2b2b", "scrollbar-hover": dim,
+            "scrollbar-active": "#ffa028", "scrollbar-background": "#000000", "scrollbar-corner-color": "#000000",
+            "markdown-h1-color": paper, "markdown-h2-color": paper, "markdown-h3-color": "#ffa028", "link-color": "#ffa028",
+        },
+    )
+
+
+THEMES = {"classic": make_theme("tiberius", "#e8e8e8", "#c4c4c4", "#8a8a8a", "#4a4a4a"),
+          "terminal": make_theme("tiberius-terminal", "#ffb340", "#e09a35", "#a77d3c", "#5a4520")}
+THEME = THEMES["classic"]
+FUNCTION_VERBS = {"top", "brief", "am", "morning", "trends", "trend", "nt", "cn", "comp", "bt", "backtest", "port", "portfolio", "pf",
+                  "alrt", "alert", "alerts", "func", "functions", "menu"}
 DESK_DEFAULTS = {"horizon": "intraday", "capital": 100000.0, "risk_pct": 1.0, "appetite": "medium", "max_positions": 5}
 
 
@@ -94,7 +85,7 @@ class TiberiusApp(App):
     ENABLE_COMMAND_PALETTE = True
     COMMANDS = {TiberiusCommands}
     COMMAND_PALETTE_BINDING = "ctrl+p"
-    VIEW_ORDER = ["board", "desk", "terminal", "stock", "learn"]
+    VIEW_ORDER = ["board", "desk", "terminal", "stock", "learn", "functions"]
 
     BINDINGS = [
         Binding("f1", "view('board')", "Market", show=False),
@@ -103,6 +94,7 @@ class TiberiusApp(App):
         Binding("f4", "ai", "AI", show=False),
         Binding("f5", "view('stock')", "Stock", show=False),
         Binding("f6", "view('learn')", "Learn", show=False),
+        Binding("f7", "view('functions')", "Functions", show=False),
         Binding("x", "toggle_explain", "Explain"),
         Binding("slash", "focus_command", "Command"),
         Binding("question_mark", "help", "Help"),
@@ -136,6 +128,7 @@ class TiberiusApp(App):
         self.ui = storage.load_ui()
         self.explain = bool(self.ui.get("explain", True))
         self.model_status: dict | None = None
+        self.fn_last: str = ""
         self.last_state: dict | None = None
 
     def compose(self) -> ComposeResult:
@@ -149,6 +142,7 @@ class TiberiusApp(App):
                 yield SidePanel()
             yield StockView()
             yield LearnView()
+            yield FunctionsView(id="functions-view")
         yield TickerTape()
         yield CommandBar()
         yield Footer()
@@ -164,8 +158,9 @@ class TiberiusApp(App):
             pass
 
     async def on_mount(self) -> None:
-        self.register_theme(THEME)
-        self.theme = "tiberius"
+        for theme in THEMES.values():
+            self.register_theme(theme)
+        self.theme = THEMES.get(self.ui.get("theme") or fmt.THEME_NAME, THEME).name
         desk = self._main(DeskView)
         desk.horizon = self.desk_settings["horizon"]
         desk.settings = self.desk_settings
@@ -254,6 +249,9 @@ class TiberiusApp(App):
         live = self.stream_status == "live"
         is_open = session in ("open", "pre-open")
         quote_every = 60 if live else (2 if session == "open" else 4 if session == "pre-open" else 20)
+        if any(not a.get("fired_at") for a in self.ui.get("alerts") or []) and self.poller.due("alerts", 15, now):
+            self.poller.start("alerts", now)
+            self.run_worker(self._check_alerts(), group="alerts")
         if self.poller.due("quotes", quote_every, now):
             self.poller.start("quotes", now)
             self.run_worker(self._poll_quotes(), group="quotes")
@@ -304,6 +302,134 @@ class TiberiusApp(App):
             self.feedback(f"[{name}] {type(exc).__name__}: {exc}")
         finally:
             self.poller.done(name)
+
+    async def _check_alerts(self) -> None:
+        async def run():
+            alerts = self.ui.get("alerts") or []
+            symbols = sorted({a["symbol"] for a in alerts if not a.get("fired_at")})
+            if not symbols:
+                return
+            quotes = {q["symbol"]: q for q in await self.api.get_quotes_batch(symbols)}
+            fired, updated = fn.evaluate_alerts(alerts, quotes)
+            if not fired:
+                return
+            self.ui["alerts"] = updated
+            storage.save_ui(self.ui)
+            for a in fired:
+                change = f" ({a['fired_change']:+.2f}% today)" if a.get("fired_change") is not None else ""
+                self.notify(f"Last price {a['fired_price']:,.2f}{change}", title=f"Alert: {fn.describe_alert(a, display_symbol)}",
+                            severity="warning", timeout=20)
+                self.bell()
+            if self.fn_last.upper().startswith("ALRT"):
+                self._main(FunctionsView).show("ALRT", [], render_alerts(self.ui["alerts"]))
+        await self._guard("alerts", run())
+
+    def run_function(self, raw: str) -> None:
+        parsed = fn.parse_function(raw)
+        if not parsed:
+            self.feedback(f"'{raw.split()[0]}' is not a function - type FUNC to list them")
+            return
+        if self.view != "functions":
+            self.view = "functions"
+            self._main("#views", ContentSwitcher).current = "functions-view"
+            self._main(Banner).view = "functions"
+        code, args = parsed
+        view = self._main(FunctionsView)
+        try:
+            if code == "ALRT":
+                self.fn_last = "ALRT"
+                view.show(code, [], render_alerts(self._alert_command(args)))
+                return
+            if code == "PORT" and args and args[0].upper() in ("ADD", "DEL", "REMOVE", "CLEAR"):
+                self._portfolio_command(args)
+                code, args, raw = "PORT", [], "PORT"
+        except fn.FunctionError as exc:
+            view.show(code, args, Text(str(exc), style="bold #ff4d4d"))
+            return
+        self.fn_last = raw
+        self.run_worker(self._run_function(code, args), group="functions", exclusive=True)
+
+    async def _run_function(self, code: str, args: list[str]) -> None:
+        view = self._main(FunctionsView)
+        width = max(60, view.size.width - 30)
+        try:
+            if code == "FUNC":
+                view.show(code, [], render_func())
+            else:
+                view.loading(code, args)
+                if code == "TOP":
+                    view.show(code, args, render_top(await self.api.news_top(int(args[0].rstrip("hH")) if args and args[0].rstrip("hH").isdigit() else 24)))
+                elif code == "TRENDS":
+                    view.show(code, args, render_trends(await self.api.news_trends(int(args[0].rstrip("hH")) if args and args[0].rstrip("hH").isdigit() else 24)))
+                elif code == "BRIEF":
+                    view.show(code, args, render_brief(await self.api.brief()))
+                elif code == "CN":
+                    symbol = fn.normalize_symbol(args[0]) if args else self.selected
+                    if not symbol:
+                        raise fn.FunctionError(f"'{args[0]}' is not a symbol")
+                    view.show(code, [display_symbol(symbol)], render_company(await self.api.news_company(symbol)))
+                elif code == "COMP":
+                    symbols, rng = fn.parse_compare(args or ["NIFTY", "BANKNIFTY", "NIFTYIT"])
+                    view.show(code, args, render_compare(await self.api.compare(symbols, rng), width))
+                elif code == "BT":
+                    spec = fn.parse_backtest(args or ["NIFTY"])
+                    data = await self.api.backtest(spec["symbol"], spec["strategy"], spec["params"], spec["range"], spec["cost"])
+                    view.show(code, args, render_backtest(data, width))
+                elif code == "PORT":
+                    holdings = self.ui.get("portfolio") or []
+                    if not holdings:
+                        view.show(code, [], Text("No holdings yet. Add one with PORT ADD HDFCBANK 20 1650 (symbol, quantity, average price). "
+                                                 "Holdings are saved only on this computer.", style="italic"))
+                    else:
+                        view.show(code, [], render_portfolio(await self.api.portfolio(fn.holdings_param(holdings)), width),
+                                  note="saved only on this computer")
+        except fn.FunctionError as exc:
+            view.show(code, args, Text(str(exc), style="bold #ff4d4d"))
+        except AuthRequired:
+            self.require_sign_in()
+        except ApiError as exc:
+            view.show(code, args, Text(f"Could not load this: {exc}", style="bold #ff4d4d"))
+
+    def _alert_command(self, args: list[str]) -> list[dict]:
+        alerts = list(self.ui.get("alerts") or [])
+        head = args[0].upper() if args else ""
+        if head == "CLEAR":
+            alerts = []
+        elif head in ("DEL", "RM", "ON") and len(args) > 1 and args[1].isdigit():
+            i = int(args[1]) - 1
+            if not 0 <= i < len(alerts):
+                raise fn.FunctionError(f"There is no alert number {args[1]}")
+            if head == "ON":
+                alerts[i] = {**alerts[i], "fired_at": None, "fired_price": None}
+            else:
+                alerts.pop(i)
+        elif args:
+            alerts.append(fn.parse_alert(args))
+            self.feedback(f"Alert set: {fn.describe_alert(alerts[-1], display_symbol)}")
+        self.ui["alerts"] = alerts
+        storage.save_ui(self.ui)
+        return alerts
+
+    def _portfolio_command(self, args: list[str]) -> None:
+        holdings = list(self.ui.get("portfolio") or [])
+        head = args[0].upper()
+        if head == "CLEAR":
+            holdings = []
+        elif head in ("DEL", "REMOVE"):
+            sym = fn.normalize_symbol(args[1]) if len(args) > 1 else None
+            holdings = [h for h in holdings if h["symbol"] != sym]
+        else:
+            h = fn.parse_holding(" ".join(args[1:]))
+            holdings = [x for x in holdings if x["symbol"] != h["symbol"]] + [h]
+            self.feedback(f"Saved {display_symbol(h['symbol'])}: {h['qty']:g} shares")
+        self.ui["portfolio"] = holdings
+        storage.save_ui(self.ui)
+
+    def set_theme_name(self, name: str) -> None:
+        self.ui["theme"] = name
+        storage.save_ui(self.ui)
+        self.theme = THEMES[name].name
+        self.feedback(f"Theme set to {name}. Restart tiberius to recolour every panel.")
 
     async def _poll_quotes(self) -> None:
         async def run():
@@ -385,6 +511,12 @@ class TiberiusApp(App):
 
     def on_click(self, event: events.Click) -> None:
         meta = event.style.meta if event.style else {}
+        url = meta.get("url") if meta else None
+        if url:
+            event.stop()
+            self.open_url(url)
+            self.feedback("Opened the story in your browser")
+            return
         symbol = meta.get("symbol") if meta else None
         term = meta.get("term") if meta else None
         lesson = meta.get("lesson") if meta else None
@@ -569,7 +701,7 @@ class TiberiusApp(App):
             self.open_stock(self.selected or "^NSEI")
             return
         self._main("#views", ContentSwitcher).current = {"board": "board-view", "desk": "desk-view", "terminal": "terminal-view",
-                                                         "stock": "stock-view", "learn": "learn-view"}[view]
+                                                         "stock": "stock-view", "learn": "learn-view", "functions": "functions-view"}[view]
         self._main(Banner).view = view
         if view == "desk":
             self._main(DeskView).query_one("#desk-table").focus()
@@ -588,6 +720,10 @@ class TiberiusApp(App):
             learn = self._main(LearnView)
             learn.focus_list()
             learn.refresh_live()
+        elif view == "functions":
+            self._main(FunctionsView).action_focus_input()
+            if not self.fn_last:
+                self.run_function("TOP")
         self._scheduler()
 
     def action_ai(self) -> None:
@@ -1010,6 +1146,14 @@ class TiberiusApp(App):
                 current = storage.load_profile()
                 bar.set_feedback("Profile: " + (", ".join(f"{k}={v}" for k, v in current.items()) or "(empty)")
                                  + " · set with: profile amount=2L sip=10k horizon=5 risk=medium")
+        elif verb in FUNCTION_VERBS:
+            self.run_function(" ".join([verb.upper(), *args]))
+        elif verb == "theme":
+            name = (args[0].lower() if args else "")
+            if name in THEMES:
+                self.set_theme_name(name)
+            else:
+                bar.set_feedback("usage: theme terminal | theme classic")
         elif verb in ("quit", "exit"):
             self.exit()
         elif verb in ("help", "?"):

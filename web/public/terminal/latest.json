@@ -1,6 +1,6 @@
 {
-  "version": "2.3.0",
-  "wheel": "tiberius_terminal-2.3.0-py3-none-any.whl",
-  "sha256": "bc14faad52eedae635eb76fe58b6999bbd1090c002db68896f7b333241f67e3b",
+  "version": "2.4.0",
+  "wheel": "tiberius_terminal-2.4.0-py3-none-any.whl",
+  "sha256": "abfb531c408a8be98522ef75c8d21f5a29ba3abacf687c256850dc282b5aa584",
   "python": "3.12"
 }

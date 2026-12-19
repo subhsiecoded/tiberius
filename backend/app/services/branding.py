@@ -1,8 +1,8 @@
 import re
 
-_VENDOR = re.compile(r"(?i)\b(yahoo\s*!?\s*finance|yahoo|upstox)\b")
-_VENDOR_URL = re.compile(r"(?i)https?://[^\s'\")\]]*(yahoo|upstox)[^\s'\")\]]*")
-_MD_LINK = re.compile(r"(?i)\[([^\]]*)\]\((https?://[^)\s]*(yahoo|upstox)[^)\s]*)\)")
+_VENDOR = re.compile(r"(?i)\b(yahoo\s*!?\s*finance|yahoo|upstox|finnhub|coingecko|google\s+news)\b")
+_VENDOR_URL = re.compile(r"(?i)https?://[^\s'\")\]]*(yahoo|upstox|finnhub|coingecko|news\.google)[^\s'\")\]]*")
+_MD_LINK = re.compile(r"(?i)\[([^\]]*)\]\((https?://[^)\s]*(yahoo|upstox|finnhub|coingecko|news\.google)[^)\s]*)\)")
 
 
 def mentions_vendor(*values) -> bool:

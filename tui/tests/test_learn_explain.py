@@ -134,7 +134,8 @@ def test_compare_marks_the_best():
 
 def test_ui_settings_round_trip():
     storage.save_ui({"explain": False, "lessons_read": ["m01-01", "m01-01", "m01-02"], "quiz": {"m01-01": [2, 2]}})
-    assert storage.load_ui() == {"explain": False, "lessons_read": ["m01-01", "m01-02"], "quiz": {"m01-01": [2, 2]}}
+    assert storage.load_ui() == {"explain": False, "lessons_read": ["m01-01", "m01-02"], "quiz": {"m01-01": [2, 2]},
+                                 "theme": "classic", "portfolio": [], "alerts": []}
     storage.save_ui({"explain": True, "lessons_read": [], "quiz": {}})
 
 
@@ -199,6 +200,9 @@ def test_full_app_learn_explain_best_and_compare():
                 assert isinstance(app.screen, CompareScreen) and len(app.screen.details) == 2
                 await pilot.press("escape")
                 await pilot.pause(0.2)
+                await pilot.press("escape")
+                await pilot.press("right_square_bracket")
+                assert app.view == "functions"
                 await pilot.press("escape")
                 await pilot.press("right_square_bracket")
                 assert app.view == "board"

@@ -24,7 +24,8 @@ export const viewport = {
 
 export default async function RootLayout({ children }) {
     const jar = await cookies();
-    const theme = jar.get("tb-theme")?.value === "dark" ? "dark" : "paper";
+    const saved = jar.get("tb-theme")?.value;
+    const theme = ["dark", "terminal"].includes(saved) ? saved : "paper";
     return (<html lang="en" data-theme={theme} className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>);

@@ -9,12 +9,11 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote_plus
 
 import httpx
 
 from app.config import Settings, get_settings
-from app.services import ai_advisor, ai_runtime, branding, finnhub_client, ipo_feed, market_data, research_data, yahoo_client
+from app.services import ai_advisor, ai_runtime, branding, ipo_feed, market_data, research_data, yahoo_client
 from app.services.advisor import calculators, knowledge, progress
 from app.services.advisor.analytics import price_history_stats
 from app.services.candle_history import get_candle_snapshot
@@ -271,13 +270,12 @@ async def _tool_search(args: dict) -> dict:
 
 
 async def _tool_news(args: dict) -> dict:
-    settings = get_settings()
+    from app.services import newsroom
     symbol = _require_symbol(args.get("symbol"))
-    if not settings.finnhub_api_key:
-        return {"configured": False, "note": "Company news feed not configured; use web_search instead."}
-    items = await finnhub_client.get_company_news(settings.finnhub_api_key, symbol)
+    payload = await newsroom.company_news(symbol, 10)
     return {"symbol": symbol, "items": [
-        {k: item.get(k) for k in ("headline", "source", "datetime", "summary", "url")} for item in items[:10]
+        {"headline": i["title"], "source": i["publisher"], "published": i["published"], "summary": i.get("summary") or "",
+         "url": i["url"]} for i in payload["items"]
     ]}
 
 
@@ -446,18 +444,13 @@ def parse_news_rss(xml_text: str, limit: int = 10) -> list[dict]:
 
 
 async def _tool_search_news(args: dict) -> dict:
+    from app.services import newsroom
     query = str(args.get("query", "")).strip()[:120]
     if not query:
         raise ValueError("empty query")
-    url = f"https://news.google.com/rss/search?q={quote_plus(query)}&hl=en-IN&gl=IN&ceid=IN:en"
-    async with httpx.AsyncClient(timeout=8.0, follow_redirects=True,
-                                 headers={"User-Agent": "Mozilla/5.0 (compatible; tiberius/1.0)"}) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-        if len(response.content) > NEWS_MAX_BYTES:
-            raise ValueError("news feed too large")
-        items = await asyncio.to_thread(parse_news_rss, response.text)
-    return {"query": query, "results": items}
+    items = await newsroom.search(query, 10)
+    return {"query": query, "results": [{"title": i["title"], "source": i["publisher"], "published": i["published"],
+                                         "url": i["url"]} for i in items]}
 
 
 def _obj(props: dict, required: list[str] | None = None) -> dict:

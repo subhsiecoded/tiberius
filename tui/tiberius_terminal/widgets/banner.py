@@ -16,7 +16,7 @@ _STATUS = {
 }
 
 VIEW_LABELS = [("board", "F1", "Market"), ("desk", "F2", "Advisor"), ("terminal", "F3", "Charts"), ("ai", "F4", "AI"),
-               ("stock", "F5", "Stock"), ("learn", "F6", "Learn")]
+               ("stock", "F5", "Stock"), ("learn", "F6", "Learn"), ("functions", "F7", "Functions")]
 
 
 def session_progress(width: int = 10) -> tuple[str, str]:

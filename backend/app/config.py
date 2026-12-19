@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     live_refresh_seconds: float = 1.0
 
     terminal_backend_token: str | None = None
+    public_site_url: str = "https://tiberius.vercel.app"
     terminal_ws_secret: str | None = None
 
 

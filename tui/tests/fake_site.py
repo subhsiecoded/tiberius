@@ -5,6 +5,7 @@ import socket
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
@@ -13,6 +14,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+RESEARCH = json.loads((Path(__file__).parent / "fixtures" / "research.json").read_text())
 CODE = "K7P2QX9MTB4Z"
 COOKIE = "tiberius_session"
 TOKEN = "fake-session-token"
@@ -133,6 +135,7 @@ MODEL_STATUS = {"updated_at": NOW, "horizons": {
 
 class FakeSite:
     def __init__(self):
+        self.research: list = []
         self.port = _free_port()
         self.requested = 0
         self.logins = []
@@ -224,6 +227,15 @@ class FakeSite:
             return JSONResponse({**STOCK, "symbol": symbol, "quote": quote(symbol)})
         if path.startswith("market/indicators/"):
             return JSONResponse({"sma20": 150.1, "ema12": 151.2, "ema26": 149.8, "rsi14": 58.3})
+        if path.startswith("research/"):
+            self.research.append((path, dict(q)))
+            key = {"research/news/top": "top", "research/news/trends": "trends", "research/brief": "brief",
+                   "research/compare": "compare", "research/portfolio": "portfolio"}.get(path)
+            if path.startswith("research/news/company/"):
+                key = "company"
+            elif path.startswith("research/backtest/"):
+                key = "backtest"
+            return JSONResponse(RESEARCH[key]) if key else JSONResponse({"detail": "not found"}, 404)
         if path == "ai/ask/stream" and request.method == "POST":
             body = await request.json()
             self.asks.append(body)

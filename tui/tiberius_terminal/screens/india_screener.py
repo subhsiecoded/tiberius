@@ -1,4 +1,4 @@
-from ..fmt import DOWN, UP
+from ..fmt import DOWN, MUTED, PAPER, SECONDARY, UP
 import asyncio
 from datetime import datetime, timezone
 
@@ -126,14 +126,14 @@ class IndiaScreenerScreen(ModalScreen):
         scan_label = datetime.fromtimestamp(scanned_at, tz=timezone.utc).astimezone().strftime("%H:%M:%S") if scanned_at else "-"
         coverage = f"{meta.get('quote_count', 0)}/{meta.get('universe_total', 0)} symbols · {meta.get('coverage_pct', 0)}% quote coverage"
         self.query_one("#screener-title", Static).update(
-            Text(f"INDIA / NSE  ·  {_CATEGORY_LABELS.get(self.category, self.category.upper())}", style="bold #e8e8e8")
+            Text(f"INDIA / NSE  ·  {_CATEGORY_LABELS.get(self.category, self.category.upper())}", style=f"bold {PAPER}")
         )
         meta_text = Text()
-        meta_text.append(f"{coverage}   ", style="#c4c4c4")
-        meta_text.append(f"SCAN {scan_label}   ", style="#c4c4c4")
-        meta_text.append(f"ADV {meta.get('advancers', 0)} / DEC {meta.get('decliners', 0)} / FLAT {meta.get('unchanged', 0)}   ", style="#c4c4c4")
-        meta_text.append(f"SERIES {meta.get('series', 'EQ')}   ", style="#c4c4c4")
-        meta_text.append(f"CACHE {meta.get('cache_ttl_seconds', 60)}s   ", style="#8a8a8a")
+        meta_text.append(f"{coverage}   ", style=SECONDARY)
+        meta_text.append(f"SCAN {scan_label}   ", style=SECONDARY)
+        meta_text.append(f"ADV {meta.get('advancers', 0)} / DEC {meta.get('decliners', 0)} / FLAT {meta.get('unchanged', 0)}   ", style=SECONDARY)
+        meta_text.append(f"SERIES {meta.get('series', 'EQ')}   ", style=SECONDARY)
+        meta_text.append(f"CACHE {meta.get('cache_ttl_seconds', 60)}s   ", style=MUTED)
         meta_text.append("MARKET SNAPSHOT · NOT EXCHANGE-CERTIFIED LIVE DATA", style="#cc7a00")
         self.query_one("#screener-meta", Static).update(meta_text)
         warning = ""
@@ -141,7 +141,7 @@ class IndiaScreenerScreen(ModalScreen):
             warning = f" · {meta['failed_batches']} quote batches failed"
         live_text = "AUTO-REFRESH ON · 60s" if self.live_enabled else "AUTO-REFRESH PAUSED"
         self.query_one("#screener-status", Static).update(
-            Text(f"{len(self.visible_rows)} displayed / {payload.get('total', 0)} matches{warning}  ·  {live_text}", style="#c4c4c4")
+            Text(f"{len(self.visible_rows)} displayed / {payload.get('total', 0)} matches{warning}  ·  {live_text}", style=SECONDARY)
         )
 
     def _render_table(self) -> None:
@@ -156,13 +156,13 @@ class IndiaScreenerScreen(ModalScreen):
         for index, item in enumerate(self.visible_rows, start=1):
             change = float(item.get("change_pct") or 0)
             change_cell = Text(f"{change:+.2f}%", style=UP if change >= 0 else DOWN)
-            symbol_cell = Text(item.get("nse_symbol") or item.get("symbol", ""), style="bold #e8e8e8")
+            symbol_cell = Text(item.get("nse_symbol") or item.get("symbol", ""), style=f"bold {PAPER}")
             row_key = f"{item.get('symbol', index)}::{item.get('series') or 'NA'}::{index}"
             self._table_key_to_row[row_key] = item
             table.add_row(
                 str(index),
                 symbol_cell,
-                Text(str(item.get("name", ""))[:33], style="#c4c4c4"),
+                Text(str(item.get("name", ""))[:33], style=SECONDARY),
                 _number(item.get("ltp")),
                 change_cell,
                 _compact(item.get("volume")),
@@ -173,7 +173,7 @@ class IndiaScreenerScreen(ModalScreen):
         if self.visible_rows:
             table.move_cursor(row=0, column=0)
         self.query_one("#screener-status", Static).update(
-            Text(f"{len(self.visible_rows)} displayed / {self.payload.get('total', 0)} matches", style="#c4c4c4")
+            Text(f"{len(self.visible_rows)} displayed / {self.payload.get('total', 0)} matches", style=SECONDARY)
         )
 
     def _selected(self) -> dict | None:
@@ -193,7 +193,7 @@ class IndiaScreenerScreen(ModalScreen):
             payload = await self.api.get_india_screener(**params)
             self.set_payload(payload)
             if not silent:
-                self.query_one("#screener-status", Static).update(Text("NSE snapshot updated", style="#e8e8e8"))
+                self.query_one("#screener-status", Static).update(Text("NSE snapshot updated", style=PAPER))
         except ApiError as exc:
             self.query_one("#screener-status", Static).update(Text(f"Screener refresh failed: {exc}", style="#ff4d4d"))
         finally:
@@ -221,7 +221,7 @@ class IndiaScreenerScreen(ModalScreen):
         item = self._selected()
         if item:
             self.post_message(self.AddToWatchlist(item["symbol"]))
-            self.query_one("#screener-status", Static).update(Text(f"Added request: {item['symbol']}", style="#e8e8e8"))
+            self.query_one("#screener-status", Static).update(Text(f"Added request: {item['symbol']}", style=PAPER))
 
     def action_refresh(self) -> None:
         asyncio.create_task(self.refresh_data(force=True))
@@ -321,7 +321,7 @@ class IndiaStockDetailScreen(ModalScreen):
     async def on_mount(self) -> None:
         symbol = self.item["symbol"]
         self.query_one("#stock-detail-title", Static).update(
-            Text(f"{self.item.get('nse_symbol', symbol)}  ·  {self.item.get('name', '')}", style="bold #e8e8e8")
+            Text(f"{self.item.get('nse_symbol', symbol)}  ·  {self.item.get('name', '')}", style=f"bold {PAPER}")
         )
         try:
             self.candles = await self.api.get_candles(symbol, "1d")
@@ -335,8 +335,8 @@ class IndiaStockDetailScreen(ModalScreen):
         item = self.item
         change = float(item.get("change_pct") or 0)
         summary = Table.grid(expand=True, padding=(0, 2))
-        summary.add_column(style="#c4c4c4", ratio=1)
-        summary.add_column(style="#e8e8e8", justify="right", ratio=1)
+        summary.add_column(style=SECONDARY, ratio=1)
+        summary.add_column(style=PAPER, justify="right", ratio=1)
         metrics = [
             ("LAST TRADED PRICE", f"₹{_number(item.get('ltp'))}"),
             ("DAY CHANGE", f"{change:+.2f}%  (₹{_number(item.get('change'))})"),
@@ -368,7 +368,7 @@ class IndiaStockDetailScreen(ModalScreen):
         )
 
         closes = [float(candle["close"]) for candle in self.candles if candle.get("close") is not None]
-        chart_text = Text("DAILY PRICE HISTORY\n", style="bold #e8e8e8")
+        chart_text = Text("DAILY PRICE HISTORY\n", style=f"bold {PAPER}")
         if closes:
             chart_width = max(min(self.size.width - 12, 100), 30)
             chart = render_chart(closes[-100:], width=chart_width, height=9)
@@ -377,10 +377,10 @@ class IndiaStockDetailScreen(ModalScreen):
                     chart_text.append(char, style=UP if is_up else DOWN)
                 chart_text.append("\n")
         else:
-            chart_text.append("No daily candle history available", style="#8a8a8a")
+            chart_text.append("No daily candle history available", style=MUTED)
 
         note = Text("Market data: snapshot · volume/turnover are indicative · not an execution feed", style="#cc7a00")
-        return Group(Panel(summary, title="QUOTE & MARKET STATISTICS", border_style="#8a8a8a"), indicator_table, Panel(chart_text, border_style="#8a8a8a"), note)
+        return Group(Panel(summary, title="QUOTE & MARKET STATISTICS", border_style=MUTED), indicator_table, Panel(chart_text, border_style=MUTED), note)
 
     def action_close(self) -> None:
         self.dismiss()
@@ -391,4 +391,4 @@ class IndiaStockDetailScreen(ModalScreen):
 
     def action_add_watchlist(self) -> None:
         self.post_message(self.AddToWatchlist(self.item["symbol"]))
-        self.query_one("#stock-detail-help", Static).update(Text(f"Watchlist request sent for {self.item['symbol']} · Esc back", style="#e8e8e8"))
+        self.query_one("#stock-detail-help", Static).update(Text(f"Watchlist request sent for {self.item['symbol']} · Esc back", style=PAPER))

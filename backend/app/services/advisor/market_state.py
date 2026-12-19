@@ -195,11 +195,12 @@ async def global_cues() -> list[dict]:
 async def headlines() -> list[dict]:
     if (hit := _aux_get("news", NEWS_TTL)) is not None:
         return hit
-    from app.services.research_data import news_headlines
-    items = await _bounded(news_headlines("Sensex Nifty stock market today", 6), 8, None)
-    if items:
-        return _aux_put("news", [{"title": i.get("title"), "source": i.get("source"), "url": i.get("url"),
-                                   "published": i.get("published")} for i in items[:6]])
+    from app.services import newsroom
+    await _bounded(newsroom.refresh(), 12, None)
+    stories = newsroom.top_stories(18, 6)["stories"]
+    if stories:
+        return _aux_put("news", [{"title": i["title"], "source": i["publisher"], "url": i["url"],
+                                   "published": i["published"]} for i in stories])
     return _aux_stale("news") or []
 
 

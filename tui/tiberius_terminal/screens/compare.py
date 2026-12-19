@@ -125,7 +125,7 @@ class CompareScreen(ModalScreen[None]):
     #compare-window { width: 110; max-width: 98%; height: 90%; border: round #2b2b2b; background: #000000; }
     #compare-title { height: 1; background: #101010; color: #ffa028; text-style: bold; padding: 0 1; }
     #compare-body { height: 1fr; padding: 0 1; }
-    #compare-help { height: 1; color: #8a8a8a; padding: 0 1; background: #101010; }
+    #compare-help { height: 1; color: $text-muted; padding: 0 1; background: #101010; }
     """
 
     def __init__(self, api: ApiClient, symbols: list[str]):

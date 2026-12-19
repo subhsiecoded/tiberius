@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MarketChart from "./market-chart";
 import AdvisorChat from "./advisor-chat";
 import { askStream } from "../lib/advisor-stream";
+import FunctionsDesk from "./functions/functions-desk";
+import { evaluateAlerts, describeAlert, parseAlert, parseFunction } from "../lib/functions";
 import MarketBoard from "./market-board";
 import ThemeSwitch from "./theme-switch";
 import AdvisorDesk from "./advisor-desk";
@@ -149,6 +151,8 @@ function parseAiArgs(args, watchlist) {
     return { options, errors };
 }
 const PROFILE_KEY = "tiberius.advisor.profile.v1";
+const ALERTS_KEY = "tiberius.alerts.v1";
+const FUNCTION_VERBS = new Set(["top", "brief", "am", "morning", "trends", "trend", "nt", "cn", "comp", "compare", "vs", "bt", "backtest", "port", "portfolio", "pf", "alrt", "alert", "alerts", "gp", "most", "eqs", "func", "functions", "menu"]);
 function readStored(key, fallback) {
     if (typeof window === "undefined") return fallback;
     try {
@@ -302,9 +306,34 @@ export default function Terminal() {
     const [mobileView, setMobileView] = useState("chart");
     const [boardOpen, setBoardOpen] = useState(true);
     const [deskOpen, setDeskOpen] = useState(false);
+    const [functionsOpen, setFunctionsOpen] = useState(false);
+    const [fnCommand, setFnCommand] = useState("TOP");
+    const [alerts, setAlertsState] = useState(() => readStored(ALERTS_KEY, []));
+    const setAlerts = (next) => {
+        setAlertsState(next);
+        writeStored(ALERTS_KEY, next);
+    };
     const showView = (view) => {
         setDeskOpen(view === "advisor");
         setBoardOpen(view === "board");
+        setFunctionsOpen(view === "functions");
+    };
+    const openFunction = (raw) => {
+        const f = parseFunction(raw);
+        if (!f)
+            return `'${raw}' is not a function`;
+        if (f.code === "ALRT" && f.args.length) {
+            const alert = parseAlert(f.args);
+            if (alert.error)
+                return alert.error;
+            const current = readStored(ALERTS_KEY, []);
+            setAlerts([...current, { ...alert, id: `${clockMs()}`, createdAt: clockMs() }]);
+            setFnCommand("ALRT");
+        }
+        else
+            setFnCommand(raw.trim());
+        showView("functions");
+        return "";
     };
     const [advisorProfile, setAdvisorProfile] = useState(() => readStored(PROFILE_KEY, {}));
     const commandInput = useRef(null);
@@ -415,6 +444,35 @@ export default function Terminal() {
             window.removeEventListener("unhandledrejection", onUnhandledRejection);
         };
     }, []);
+    useEffect(() => {
+        const armed = alerts.filter((a) => !a.firedAt);
+        if (!armed.length) return undefined;
+        let stopped = false;
+        const check = async () => {
+            const symbols = [...new Set(armed.map((a) => a.symbol))];
+            try {
+                const rows = await api(`market/quotes?symbols=${encodeURIComponent(symbols.join(","))}`);
+                if (stopped || !Array.isArray(rows)) return;
+                const map = Object.fromEntries(rows.map((q) => [q.symbol, q]));
+                const { fired, next } = evaluateAlerts(readStored(ALERTS_KEY, []), map);
+                if (!fired.length) return;
+                setAlerts(next);
+                fired.forEach((a) => {
+                    const title = `Alert: ${describeAlert(a, displaySymbol)}`;
+                    const message = `Last price ${number(a.firedPrice)}${a.firedChange !== null ? ` (${a.firedChange >= 0 ? "+" : ""}${number(a.firedChange)}% today)` : ""}.`;
+                    window.dispatchEvent(new CustomEvent("tiberius:notice", { detail: { level: "warning", title, message, source: "ALERTS" } }));
+                    try {
+                        if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification(title, { body: message });
+                    } catch {
+                    }
+                });
+            } catch {
+            }
+        };
+        void check();
+        const id = window.setInterval(() => void check(), 15000);
+        return () => { stopped = true; window.clearInterval(id); };
+    }, [alerts]);
     useEffect(() => {
         if (!notices.length) return undefined;
         const timers = notices.map((notice) => window.setTimeout(() => {
@@ -978,6 +1036,23 @@ export default function Terminal() {
         if (!raw)
             return;
         setCommand("");
+        if (FUNCTION_VERBS.has(raw.split(/\s+/)[0].toLowerCase())) {
+            const verbOnly = raw.split(/\s+/)[0].toUpperCase();
+            if (verbOnly === "GP") {
+                const sym = raw.split(/\s+/)[1];
+                if (sym) {
+                    showView("terminal");
+                    setMobileView("chart");
+                    void selectSymbol(sym.toUpperCase().includes(".") || sym.startsWith("^") ? sym.toUpperCase() : `${sym.toUpperCase()}.NS`);
+                }
+                return;
+            }
+            if (verbOnly === "MOST") { showView("board"); return; }
+            if (verbOnly === "EQS") { void activateSideTab("nse"); showView("terminal"); return; }
+            const problem = openFunction(raw);
+            setFeedback(problem ? `[functions] ${problem}` : `${raw.split(/\s+/)[0].toUpperCase()} - type FUNC to list every function, F8 jumps to the function bar`);
+            return;
+        }
         const { verb, args } = parseCommand(raw);
         const commandRequestId = ++sideRequestId.current;
         setSideLoading(false);
@@ -1218,7 +1293,7 @@ export default function Terminal() {
     return (<main className="terminal-shell">
       <header className="terminal-header">
         <div className="brand-lockup"><span className="brand-name"><BrandMark/>tiberius</span><span className="brand-tag">Indian markets research</span></div>
-        <div className="view-switch" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected={boardOpen && !deskOpen} onClick={() => showView("board")}>Board</button><button type="button" role="tab" aria-selected={deskOpen} onClick={() => showView("advisor")}>Advisor</button><button type="button" role="tab" aria-selected={!boardOpen && !deskOpen} onClick={() => showView("terminal")}>Terminal</button></div>
+        <div className="view-switch" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected={boardOpen && !deskOpen && !functionsOpen} onClick={() => showView("board")}>Board</button><button type="button" role="tab" aria-selected={deskOpen} onClick={() => showView("advisor")}>Advisor</button><button type="button" role="tab" aria-selected={!boardOpen && !deskOpen && !functionsOpen} onClick={() => showView("terminal")}>Terminal</button><button type="button" role="tab" aria-selected={functionsOpen} onClick={() => showView("functions")}>Functions</button></div>
         <div className="header-right">{(() => {
             const session = marketSession(clock || new Date());
             const polled = status !== "live" && pollOk;
@@ -1229,7 +1304,11 @@ export default function Terminal() {
         })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><Link className="logout-button" href="/learn">Learn</Link><button className="logout-button ask-button" onClick={() => openAdvisor("chat")}>Ask tiberius AI</button><button className="logout-button" onClick={signOut}>Sign out</button></div>
       </header>
 
-      {deskOpen ? <PanelBoundary name="advisor"><AdvisorDesk load={api} profile={advisorProfile} onProfile={saveProfile}
+      {functionsOpen ? <PanelBoundary name="functions"><FunctionsDesk load={api} command={fnCommand} onCommand={openFunction} alerts={alerts} setAlerts={setAlerts}
+        onOpenChart={(symbol) => { showView("terminal"); setMobileView("chart"); void selectSymbol(symbol); }}
+        onBoard={() => showView("board")} onScreener={() => { showView("terminal"); void activateSideTab("nse"); }}
+        onIpo={() => { showView("terminal"); setMobileView("research"); void activateSideTab("ipo"); }}
+        onLearn={() => router.push("/learn")}/></PanelBoundary> : deskOpen ? <PanelBoundary name="advisor"><AdvisorDesk load={api} profile={advisorProfile} onProfile={saveProfile}
         onOpenChart={(symbol) => { showView("terminal"); setMobileView("chart"); void selectSymbol(symbol); }}
         onWatch={(symbol) => addWatchlist([symbol])} onAsk={(prompt) => void askAdvisor(prompt)}
         quotes={quotes} onTrack={setTracked}/></PanelBoundary> : boardOpen ? <PanelBoundary name="market board"><MarketBoard load={fetchBoard} selected={selected} selectedQuote={quotes[selected]} onSelect={(symbol) => void selectSymbol(symbol)} onOpenChart={() => { showView("terminal"); setMobileView("chart"); }}/></PanelBoundary> : (
@@ -1315,7 +1394,7 @@ export default function Terminal() {
         <div className="command-feedback"><span className="feedback-prefix">Output</span><span>{feedback}</span><button type="button" onClick={() => setShowHelp((value) => !value)}>Help</button></div>
       </form>
 
-      <MobileNav view={deskOpen ? "advisor" : boardOpen ? "board" : mobileView} onView={(view) => { if (view === "board" || view === "advisor") showView(view); else { showView("terminal"); setMobileView(view); } }} onAsk={() => openAdvisor("chat")}/>
+      <MobileNav view={functionsOpen ? "functions" : deskOpen ? "advisor" : boardOpen ? "board" : mobileView} onView={(view) => { if (view === "board" || view === "advisor" || view === "functions") showView(view); else { showView("terminal"); setMobileView(view); } }} onAsk={() => openAdvisor("chat")}/>
 
       {showHelp && <HelpOverlay onClose={() => setShowHelp(false)}/>}
       {chatOpen && <AdvisorChat key={chatView} initialView={chatView} turns={chatTurns} busy={chatBusy} onAsk={(prompt) => void askAdvisor(prompt)} onBriefing={() => void loadBriefing()} onClear={() => { stopAdvisor(); setChatTurns([]); }} onStop={stopAdvisor} onRegenerate={regenerateAnswer} onClose={() => setChatOpen(false)} profile={advisorProfile} onProfile={saveProfile}/>}
@@ -1329,11 +1408,12 @@ const NAV_ICONS = {
     markets: <path d="M4 6h16M4 12h16M4 18h10" />,
     chart: <path d="M4 19V5M4 19h16M7 15l4-5 3 3 5-7" />,
     research: <><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></>,
+    functions: <path d="M5 7l4 4-4 4M11 17h8" />,
     advisor: <path d="M4 17l5-5 4 4 7-8M15 8h5v5" />,
     ask: <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
 };
 function MobileNav({ view, onView, onAsk }) {
-    const items = [["board", "Board"], ["advisor", "Advisor"], ["markets", "Watchlist"], ["chart", "Chart"], ["research", "Research"]];
+    const items = [["board", "Board"], ["advisor", "Advisor"], ["functions", "Functions"], ["markets", "Watchlist"], ["chart", "Chart"], ["research", "Research"]];
     const icon = (key) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{NAV_ICONS[key]}</svg>;
     return <nav className="mobile-nav" aria-label="Sections">
       {items.map(([key, label]) => <button key={key} type="button" aria-current={view === key ? "page" : undefined} onClick={() => onView(key)}>{icon(key)}{label}</button>)}
@@ -1441,8 +1521,6 @@ function MoversList({ items, onSelect }) {
         })}</div>;
 }
 function NewsList({ payload }) {
-    if (payload?.configured === false)
-        return <div className="side-empty">Set FINNHUB_API_KEY on the backend to enable company news.</div>;
     const items = payload?.items || [];
     if (!items.length)
         return <div className="side-empty">No recent news found.</div>;
@@ -1503,7 +1581,7 @@ function HelpOverlay({ onClose }) {
         ["india / india reliance", "Browse or search the NSE's published equity list"],
         ["movers gainers|losers|active", "Show global/US market movers in the side panel"],
         ["india-movers gainers", "Open the NSE-wide screener; categories include losers, active, turnover, unusual-volume and all"],
-        ["news", "Show company news when Finnhub is configured on the backend"],
+        ["news", "Latest news for the selected stock from Indian business publishers"],
         ["interval 1m|5m|15m|1h|1d|1w", "Change chart resolution"],
         ["ask <anything> / just type a question", "tiberius AI: stock picks, comparisons, plans, calculations, market explanations - in plain language"],
         ["briefing", "Today's pre-planned briefing: market tone, sector heatmap, model picks and your plan"],
@@ -1516,6 +1594,13 @@ function HelpOverlay({ onClose }) {
         ["ai-suggest <plain English>", "e.g. `ai-suggest I have 2 lakh for 3 years, what should I buy` - hands the question to the advisor"],
         ["ai-suggest india", "Same, over the most-traded NSE equities right now"],
         ["ai-suggest TCS.NS INFY.NS WIPRO.NS h=20 risk=low top=3", "Custom universe · horizon 5|10|20 days · risk low|medium|high"],
+        ["TOP / BRIEF / TRENDS", "Functions: top stories across publishers, the morning brief, and which companies are in the news"],
+        ["CN HDFCBANK", "Company news from Indian business publishers"],
+        ["COMP TCS INFY WIPRO 1y", "Compare up to six symbols rebased to 100, with returns, volatility, drawdowns and correlation"],
+        ["BT RELIANCE sma 20 50 5y", "Backtest a rule (sma, ema, rsi, breakout, macd, buyhold) with costs against buy and hold"],
+        ["PORT", "Portfolio P&L and risk: beta, volatility, value at risk, stress tests, risk contribution"],
+        ["ALRT RELIANCE above 1500", "Price alerts: above, below, or move PERCENT; checked every 15 seconds while tiberius is open"],
+        ["FUNC", "Every function, with examples. F8 jumps to the function bar"],
         ["help / ?", "Show this command reference"]
     ];
     return <div className="overlay-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget)

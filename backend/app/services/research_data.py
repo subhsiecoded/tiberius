@@ -530,17 +530,9 @@ def session_on(day: date, holidays: list[dict]) -> dict:
 
 
 async def news_headlines(query: str, limit: int = 8) -> list[dict]:
-    key = f"news:{query}"
-    if (hit := _cached(key, 600)) is not None:
-        return hit
-    from app.services.llm_advisor import parse_news_rss
-
-    url = f"https://news.google.com/rss/search?q={quote(query)}+when:2d&hl=en-IN&gl=IN&ceid=IN:en"
-    async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers=UA) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-        items = await asyncio.to_thread(parse_news_rss, response.text, limit)
-    return _store(key, items)
+    from app.services import newsroom
+    items = await newsroom.search(query, limit)
+    return [{"title": i["title"], "source": i["publisher"], "published": i["published"], "url": i["url"]} for i in items]
 
 
 def pulse_from_board(board: dict) -> dict:

@@ -173,7 +173,10 @@ async def stock_detail(symbol: str, quote: dict | None = None) -> dict:
     profile, daily, actions, members = await asyncio.gather(profile_t, daily_t, actions_t, members_t)
     members = members or {}
     name = (profile or {}).get("name") or members.get(symbol, {}).get("name") or symbol.removesuffix(".NS").removesuffix(".BO")
-    news = await _step("news", research_data.news_headlines(f"{name} share price", 8), 8, errors) or []
+    from app.services import newsroom
+    company = await _step("news", newsroom.company_news(symbol, 8), 10, errors) or {}
+    news = [{"title": n["title"], "source": n["publisher"], "published": n["published"], "url": n["url"]}
+            for n in company.get("items") or []]
     stats = None
     if daily:
         try:

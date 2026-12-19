@@ -13,7 +13,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.config import get_settings, get_frontend_origins
 from app.rate_limit import limiter
-from app.routers import ai, instruments, market, orders, trading_mode, watchlists
+from app.routers import ai, instruments, market, orders, research, trading_mode, watchlists
 from app.security import BodySizeLimitMiddleware, RequestContextMiddleware, SecurityHeadersMiddleware, logger
 from app.services import coingecko_client, poller, yahoo_client
 from app.services.watch_registry import registry
@@ -114,6 +114,7 @@ async def protect_hosted_market_api(request: Request, call_next):
         request.url.path.startswith("/api/market/")
         or request.url.path.startswith("/api/instruments/")
         or request.url.path.startswith("/api/ai/")
+        or request.url.path.startswith("/api/research/")
         or request.url.path == "/api/health/providers"
     )
     expected = settings.terminal_backend_token
@@ -158,6 +159,7 @@ app.include_router(orders.router)
 app.include_router(watchlists.router)
 app.include_router(trading_mode.router)
 app.include_router(ai.router)
+app.include_router(research.router)
 app.include_router(ws_router)
 
 
@@ -165,7 +167,7 @@ app.include_router(ws_router)
 async def health() -> dict:
     return {
         "status": "ok",
-        "finnhub_overlay": bool(settings.finnhub_api_key),
+        "streaming_overlay": bool(settings.finnhub_api_key),
         "watched_symbols": len(registry.active_symbols()),
     }
 
@@ -198,11 +200,11 @@ async def provider_health(probe: bool = False) -> dict:
                 "role": "NSE/global equity quotes, candles and global movers",
                 "note": "Unofficial best-effort endpoint; not exchange-certified live data.",
             },
-            "coingecko": {
+            "crypto_quotes": {
                 "status": "not_probed",
                 "role": "Aggregated crypto quotes, with a backup quote source",
             },
-            "finnhub": {
+            "streaming_overlay": {
                 "status": "configured" if settings.finnhub_api_key else "not_configured",
                 "role": "Optional streaming/news overlay",
             },
@@ -213,7 +215,7 @@ async def provider_health(probe: bool = False) -> dict:
             _probe_provider("market_quotes"), _probe_provider("coingecko")
         )
         payload["providers"]["market_quotes"].update(yahoo_result)
-        payload["providers"]["coingecko"].update(coingecko_result)
+        payload["providers"]["crypto_quotes"].update(coingecko_result)
         states = {yahoo_result.get("status"), coingecko_result.get("status")}
         payload["status"] = "ok" if states <= {"ok"} else "degraded"
     return payload

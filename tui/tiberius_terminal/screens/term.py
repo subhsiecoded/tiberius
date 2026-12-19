@@ -16,7 +16,7 @@ class TermScreen(ModalScreen[str | None]):
     TermScreen { align: center middle; background: #000000 55%; }
     #term-window { width: 84; max-width: 96%; height: auto; max-height: 85%; border: round #ffa028; background: #0a0a0a; }
     #term-body { height: auto; max-height: 100%; padding: 1 2; }
-    #term-help { height: 1; color: #8a8a8a; padding: 0 2; background: #101010; }
+    #term-help { height: 1; color: $text-muted; padding: 0 2; background: #101010; }
     """
 
     def __init__(self, key: str, ctx: dict | None = None):

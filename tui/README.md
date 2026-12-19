@@ -46,6 +46,7 @@ Your session lasts as long as a website session and is stored only on your compu
 | F4 | tiberius AI chat, with the steps it took while it thinks |
 | F5 | Stock: the full page for a stock (see below) |
 | F6 | Learn: the full stock market course (12 modules, 69 lessons, quizzes) and a searchable glossary of every term |
+| F7 | Functions: TOP stories, morning BRIEF, news TRENDS, company news (CN), COMP compare, BT backtest, PORT portfolio risk, ALRT alerts |
 | x | Explain mode: a plain-English reading on every panel |
 | Ctrl+P | Find anything: views, actions, lessons, terms and stocks |
 | [ ] | Previous / next view |
@@ -75,6 +76,23 @@ The course runs from what a share is to options Greeks and portfolio constructio
 | 10 Investing | Styles, mutual funds and ETFs, SIPs and XIRR, allocation, risk, tax |
 | 11 Advanced | Microstructure, factors, backtesting traps, event-driven trades, IPOs, scams, bonds, gold and REITs |
 | 12 Putting it together | A daily routine, a full stock analysis, portfolio review, judging any tip, your own process |
+
+## Functions (F7)
+
+Type a function in the function bar (F8 jumps there, Esc leaves it) or in the main command bar:
+
+| Function | What it does |
+|---|---|
+| `TOP` / `TOP 6h` | The biggest market stories, grouped across Indian business publishers and ranked by how widely they are covered |
+| `BRIEF` | Morning brief: indices, global cues, FII and DII flows, Nifty options positioning, what to watch, stories, IPOs |
+| `TRENDS` | Which Nifty 500 companies and topics are most in the news, against before, with a word-based headline tone |
+| `CN HDFCBANK` | Latest stories about one company |
+| `COMP TCS INFY WIPRO 1y` | Up to six symbols rebased to 100: return, CAGR, volatility, max drawdown, correlation |
+| `BT RELIANCE sma 20 50 5y cost 0.1` | Backtest `sma`, `ema`, `rsi`, `breakout`, `macd` or `buyhold` on daily prices with costs, against buy and hold |
+| `PORT`, `PORT ADD HDFCBANK 20 1650`, `PORT DEL HDFCBANK` | Portfolio P&L, weights, sectors, beta, volatility, historical VaR, stress tests, risk contribution, correlation |
+| `ALRT TCS above 4200`, `ALRT ITC move 3`, `ALRT DEL 2` | Alerts checked every 15 seconds while tiberius runs; you get a notification and a bell |
+
+Click a headline to open the story in your browser, or a company to open its page. `theme terminal` switches to an all-amber look (`theme classic` switches back); restart to recolour every panel. Holdings, alerts and the theme are saved only on this computer.
 
 On the advisor desk: `i` `s` `p` `l` switch the holding period, `b` shows the best ideas across all four, `o` changes the sort, `f` shows buys or sells only, `m` explains how the scan picked them, `e` edits capital and risk, `r` rescans, Enter opens the idea's chart, `d` its full stock page, `w` adds it to your watchlist and `a` asks tiberius AI about it.
 

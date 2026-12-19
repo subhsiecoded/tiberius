@@ -17,6 +17,8 @@ def parse_command(raw: str) -> tuple[str, list[str]]:
         "ai-suggest", "ai", "ask", "chat", "research", "deep", "instant", "briefing", "profile", "ipo", "ipos", "quit", "exit", "help", "?",
         "board", "advisor", "desk", "terminal", "market", "logout", "refresh", "des", "stock", "quote", "chart", "cht", "gp",
         "define", "term", "glossary", "learn", "explain", "compare", "vs", "best",
+        "top", "brief", "am", "morning", "trends", "trend", "nt", "cn", "comp", "bt", "backtest", "port", "portfolio", "pf",
+        "alrt", "alert", "alerts", "func", "functions", "menu", "theme",
     }
     if verb not in known_verbs:
         if len(parts) >= 3 or raw.rstrip().endswith("?"):
