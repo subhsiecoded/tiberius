@@ -1,5 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import Icon from "./icons";
 
 function subscribe(callback) {
     window.addEventListener("tb-theme", callback);
@@ -17,6 +18,6 @@ function applyTheme(next) {
 export default function ThemeSwitch() {
     const theme = useSyncExternalStore(subscribe, read, readOnServer);
     return (<span className="theme-switch" role="group" aria-label="Theme">
-      {THEMES.map((name, i) => <span key={name} className="theme-option">{i > 0 && <span aria-hidden="true">/</span>}<button type="button" aria-pressed={theme === name} onClick={() => applyTheme(name)}>{name}</button></span>)}
+      {THEMES.map((name, i) => <span key={name} className="theme-option">{i > 0 && <span className="theme-sep" aria-hidden="true">/</span>}<button type="button" title={`${name} theme`} aria-pressed={theme === name} onClick={() => applyTheme(name)}><Icon name={name === "terminal" ? "monitor" : name} size={16}/><span className="label">{name}</span></button></span>)}
     </span>);
 }

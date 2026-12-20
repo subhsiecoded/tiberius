@@ -423,6 +423,7 @@ export default function MarketChart({ candles = [], symbol, interval, loading = 
     return () => {
       observer.disconnect();
       if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
     };
   }, [requestDraw]);
 

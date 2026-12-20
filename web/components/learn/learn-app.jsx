@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import BrandMark from "@/components/brand-mark";
+import { IconLabel } from "@/components/icons";
 import ThemeSwitch from "@/components/theme-switch";
 
 const STORE_KEY = "tb-learn-v1";
@@ -296,10 +297,10 @@ export default function LearnApp({ course, glossary }) {
       <header className="terminal-header learn-header">
         <Link className="brand-lockup learn-brand" href="/"><span className="brand-name"><BrandMark/>tiberius</span><span className="brand-tag">Learn the market</span></Link>
         <div className="header-right">
-          <button type="button" className="logout-button learn-nav-toggle" aria-expanded={navOpen} onClick={() => setNavOpen((open) => !open)}>Lessons</button>
-          <a className="logout-button" href="#glossary">Glossary</a>
+          <button type="button" className="logout-button learn-nav-toggle iconable icon-sm" title="Lessons" aria-expanded={navOpen} onClick={() => setNavOpen((open) => !open)}><IconLabel name="lessons">Lessons</IconLabel></button>
+          <a className="logout-button iconable icon-sm" href="#glossary" title="Glossary"><IconLabel name="glossary">Glossary</IconLabel></a>
           <ThemeSwitch/>
-          <Link className="logout-button ask-button" href="/">Back to terminal</Link>
+          <Link className="logout-button ask-button iconable icon-sm" href="/" title="Back to terminal"><IconLabel name="back">Back to terminal</IconLabel></Link>
         </div>
       </header>
       <div className="learn-layout">

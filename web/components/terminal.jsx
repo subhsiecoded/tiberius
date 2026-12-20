@@ -6,6 +6,7 @@ import MarketChart from "./market-chart";
 import AdvisorChat from "./advisor-chat";
 import { askStream } from "../lib/advisor-stream";
 import FunctionsDesk from "./functions/functions-desk";
+import Icon, { IconLabel } from "./icons";
 import { evaluateAlerts, describeAlert, parseAlert, parseFunction } from "../lib/functions";
 import MarketBoard from "./market-board";
 import ThemeSwitch from "./theme-switch";
@@ -1293,7 +1294,7 @@ export default function Terminal() {
     return (<main className="terminal-shell">
       <header className="terminal-header">
         <div className="brand-lockup"><span className="brand-name"><BrandMark/>tiberius</span><span className="brand-tag">Indian markets research</span></div>
-        <div className="view-switch" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected={boardOpen && !deskOpen && !functionsOpen} onClick={() => showView("board")}>Board</button><button type="button" role="tab" aria-selected={deskOpen} onClick={() => showView("advisor")}>Advisor</button><button type="button" role="tab" aria-selected={!boardOpen && !deskOpen && !functionsOpen} onClick={() => showView("terminal")}>Terminal</button><button type="button" role="tab" aria-selected={functionsOpen} onClick={() => showView("functions")}>Functions</button></div>
+        <div className="view-switch iconable" role="tablist" aria-label="View"><button type="button" role="tab" title="Board" aria-selected={boardOpen && !deskOpen && !functionsOpen} onClick={() => showView("board")}><IconLabel name="board">Board</IconLabel></button><button type="button" role="tab" title="Advisor" aria-selected={deskOpen} onClick={() => showView("advisor")}><IconLabel name="advisor">Advisor</IconLabel></button><button type="button" role="tab" title="Terminal" aria-selected={!boardOpen && !deskOpen && !functionsOpen} onClick={() => showView("terminal")}><IconLabel name="terminal">Terminal</IconLabel></button><button type="button" role="tab" title="Functions" aria-selected={functionsOpen} onClick={() => showView("functions")}><IconLabel name="functions">Functions</IconLabel></button></div>
         <div className="header-right">{(() => {
             const session = marketSession(clock || new Date());
             const polled = status !== "live" && pollOk;
@@ -1301,7 +1302,7 @@ export default function Terminal() {
             const cls = !connected ? status : session === "closed" ? "idle" : "live";
             const label = !connected ? status.charAt(0).toUpperCase() + status.slice(1) : session === "open" ? "Live" : session === "pre-open" ? "Pre-open" : "Market closed";
             return <><span className={`status-dot ${cls}`} title={connected ? (session === "closed" ? "Showing the last traded prices" : "Prices update in real time while the market is open") : undefined}/> <span className={`status-label ${cls}`}>{label}</span></>;
-        })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><Link className="logout-button" href="/learn">Learn</Link><button className="logout-button ask-button" onClick={() => openAdvisor("chat")}>Ask tiberius AI</button><button className="logout-button" onClick={signOut}>Sign out</button></div>
+        })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><Link className="logout-button iconable icon-sm" href="/learn" title="Learn"><IconLabel name="learn">Learn</IconLabel></Link><button className="logout-button ask-button iconable" title="Ask tiberius AI" onClick={() => openAdvisor("chat")}><IconLabel name="ask">Ask tiberius AI</IconLabel></button><button className="logout-button iconable icon-sm" title="Sign out" onClick={signOut}><IconLabel name="signout">Sign out</IconLabel></button></div>
       </header>
 
       {functionsOpen ? <PanelBoundary name="functions"><FunctionsDesk load={api} command={fnCommand} onCommand={openFunction} alerts={alerts} setAlerts={setAlerts}
@@ -1403,21 +1404,11 @@ export default function Terminal() {
       <NotificationCenter notices={notices} onDismiss={(id) => setNotices((current) => current.filter((notice) => notice.id !== id))}/>
     </main>);
 }
-const NAV_ICONS = {
-    board: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />,
-    markets: <path d="M4 6h16M4 12h16M4 18h10" />,
-    chart: <path d="M4 19V5M4 19h16M7 15l4-5 3 3 5-7" />,
-    research: <><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></>,
-    functions: <path d="M5 7l4 4-4 4M11 17h8" />,
-    advisor: <path d="M4 17l5-5 4 4 7-8M15 8h5v5" />,
-    ask: <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
-};
 function MobileNav({ view, onView, onAsk }) {
     const items = [["board", "Board"], ["advisor", "Advisor"], ["functions", "Functions"], ["markets", "Watchlist"], ["chart", "Chart"], ["research", "Research"]];
-    const icon = (key) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{NAV_ICONS[key]}</svg>;
-    return <nav className="mobile-nav" aria-label="Sections">
-      {items.map(([key, label]) => <button key={key} type="button" aria-current={view === key ? "page" : undefined} onClick={() => onView(key)}>{icon(key)}{label}</button>)}
-      <button type="button" className="mobile-ask" onClick={onAsk}>{icon("ask")}Ask AI</button>
+    return <nav className="mobile-nav iconable" aria-label="Sections">
+      {items.map(([key, label]) => <button key={key} type="button" title={label} aria-current={view === key ? "page" : undefined} onClick={() => onView(key)}><Icon name={key} size={22}/><span className="label">{label}</span></button>)}
+      <button type="button" className="mobile-ask" title="Ask AI" onClick={onAsk}><Icon name="ask" size={22}/><span className="label">Ask AI</span></button>
     </nav>;
 }
 function formatIpoDate(value) {
