@@ -28,14 +28,65 @@ async function post(url, body) {
     return data;
 }
 
-export default function LoginForm({ totp = false, inbox = "your inbox" }) {
+async function solveChallenge({ nonce, bits }, onProgress) {
+    const encoder = new TextEncoder();
+    const needed = Number(bits);
+    for (let i = 0; i < 50_000_000; i += 1) {
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(`tiberius-trial:${nonce}:${i}`)));
+        let zeros = 0;
+        for (const byte of digest) {
+            if (byte === 0) {
+                zeros += 8;
+                continue;
+            }
+            zeros += Math.clz32(byte) - 24;
+            break;
+        }
+        if (zeros >= needed)
+            return String(i);
+        if (i % 4096 === 0) {
+            onProgress?.(i);
+            await new Promise((r) => setTimeout(r, 0));
+        }
+    }
+    throw new Error("The browser check could not finish. Reload and try again.");
+}
+
+async function getJson(url) {
+    const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok)
+        throw new Error(data.detail || "Something went wrong. Try again.");
+    return data;
+}
+
+export default function LoginForm({ totp = false, inbox = "your inbox", trial = null, ended = false }) {
     const [code, setCode] = useState("");
     const [otp, setOtp] = useState("");
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false);
     const [sending, setSending] = useState(false);
+    const [trying, setTrying] = useState("");
     const router = useRouter();
+
+    async function startTrial() {
+        setError("");
+        setNotice("");
+        setTrying("Checking your browser…");
+        try {
+            const challenge = await getJson("/api/trial");
+            const solution = await solveChallenge(challenge);
+            setTrying("Starting your trial…");
+            await post("/api/trial", { token: challenge.token, solution });
+            router.replace("/");
+            router.refresh();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : "The trial could not start");
+            setTrying("");
+        }
+    }
 
     async function submit(event) {
         event.preventDefault();
@@ -79,6 +130,14 @@ export default function LoginForm({ totp = false, inbox = "your inbox" }) {
         <ThemeSwitch/>
       </header>
       <form className="login-card" onSubmit={submit} noValidate>
+        {ended && <p className="login-notice" role="status">Your free trial has ended. Thanks for trying tiberius.</p>}
+        {trial && !ended && <section className="login-trial" aria-labelledby="trial-title">
+          <h2 id="trial-title">{trial.active ? "Your trial is running" : "Try tiberius free"}</h2>
+          <p className="muted">{trial.active ? "Go back to the terminal, or sign in below with an access code for full access."
+            : `No account or code needed. ${trial.minutes} minutes with live prices, news, charts, every function and ${trial.aiQuestions} AI questions.`}</p>
+          {trial.active ? <button type="button" onClick={() => router.replace("/")}>Back to the trial</button>
+            : <button type="button" onClick={startTrial} disabled={Boolean(trying)} aria-live="polite">{trying || `Start a ${trial.minutes}-minute trial`}</button>}
+        </section>}
         <h1>Sign in</h1>
         <p className="muted">Enter the access code from the latest tiberius email to {inbox}. A new code arrives every 30 minutes.</p>
         <label htmlFor="access-code">Access code</label>

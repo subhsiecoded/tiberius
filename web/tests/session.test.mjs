@@ -31,3 +31,28 @@ test("request context reads Vercel's location headers safely", () => {
     const request = new Request("https://x.test", { headers: { "x-real-ip": "203.0.113.9", "x-vercel-ip-city": "Bengaluru", "x-vercel-ip-country": "IN", "user-agent": CHROME } });
     assert.deepEqual(auth.requestContext(request), { ip: "203.0.113.9", city: "Bengaluru", country: "IN", agent: CHROME });
 });
+
+test("trial sessions are short, marked and switchable off", () => {
+    const value = auth.createSessionCookieValue(CHROME, { trial: true });
+    const claims = auth.readSession(value, CHROME);
+    assert.equal(claims.role, "trial");
+    assert.ok(claims.exp - claims.iat <= 30 * 60);
+    assert.equal(auth.readSession(auth.createSessionCookieValue(CHROME), CHROME).role, "owner");
+    process.env.TERMINAL_TRIALS = "off";
+    assert.equal(auth.readSession(value, CHROME), null);
+    assert.equal(auth.readSession(auth.createSessionCookieValue(CHROME), CHROME).role, "owner");
+    delete process.env.TERMINAL_TRIALS;
+    assert.equal(auth.readSession(value, CHROME).role, "trial");
+});
+
+test("a trial session cannot be relabelled as the owner", () => {
+    const value = auth.createSessionCookieValue(CHROME, { trial: true });
+    const [payload, sig] = value.split(".");
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString());
+    delete claims.r;
+    const forged = `${Buffer.from(JSON.stringify(claims)).toString("base64url")}.${sig}`;
+    assert.equal(auth.readSession(forged, CHROME), null);
+    claims.r = "x";
+    const odd = `${Buffer.from(JSON.stringify(claims)).toString("base64url")}.${sig}`;
+    assert.equal(auth.readSession(odd, CHROME), null);
+});

@@ -58,6 +58,12 @@ Set these values in `web/.env.local`:
 - `SMTP_APP_PASSWORD`: a Google App Password for the Gmail account that emails the rotating access code (`ACCESS_CODE_FROM` / `ACCESS_CODE_TO`, both default to subhasish5702@gmail.com).
 - `CRON_SECRET`: a random value of at least 32 characters; Vercel Schedules sends it when it asks `/api/auth/rotate` to email a new code every 30 minutes.
 - `TERMINAL_TOTP_SECRET` (optional): turns on a second factor; create it with `npm run totp:setup`.
+- `TERMINAL_TRIALS` (optional): set to `off` to hide the free trial and end every running trial at once. On by default.
+- `TERMINAL_TRIAL_MINUTES` (optional, default 30, 5 to 120), `TERMINAL_TRIAL_AI_QUESTIONS` (default 5), `TERMINAL_TRIALS_PER_ADDRESS` (trials per network per day, default 2), `TERMINAL_TRIALS_PER_HOUR` (default 40), `TERMINAL_TRIAL_POW_BITS` (browser check difficulty, default 16).
+
+### Free trial
+
+Visitors without an access code can press "Start a 30-minute trial" on the sign-in page. Before a trial starts, the browser solves a short proof-of-work check (about a second), which makes scripted sign-ups expensive. Each device gets one trial a day and each network two. A trial session is signed, marked as a trial on the server, ends on time and cannot be extended or upgraded. It can read everything, gets a limited number of AI questions and no daily briefing, and has tighter rate limits than the owner. Trial starts are logged without storing raw IP addresses.
 - `RESEND_API_KEY` (optional): a backup email route. If Gmail fails, tiberius retries with backoff and then sends through Resend instead (`RESEND_FROM`, default `onboarding@resend.dev`, which Resend only delivers to your own Resend account address).
 
 Emails are built in `lib/email`: `templates.js` (content), `render.js` (table layout, dark mode, CSS motion for Apple Mail), `mime.js` (multipart/related with inline images), `transports/` (Gmail SMTP and Resend), and `delivery.js` (retries, failover, circuit breaker, idempotency keys). The animated headers are GSAP timelines in `scripts/email-art/scenes.html` (DrawSVG, MotionPath, staggered eases), stepped frame by frame and saved as GIFs by `npm run email:art`; the same files are published under `public/email/` for the AMP version.

@@ -1361,3 +1361,15 @@ a.logout-button { text-decoration: none; display: inline-flex; align-items: cent
   }
   .mobile-nav button { padding: 12px 0 13px; }
 }
+
+.login-trial { display: flex; flex-direction: column; gap: 6px; padding: 0 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--rule); }
+.login-trial h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 600; }
+.login-trial p { margin: 0 0 8px; }
+.trial-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 7px 24px; background: var(--marigold-wash); border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--paper-2); font-variant-numeric: tabular-nums; }
+.trial-bar b { color: var(--paper); font-weight: 600; margin-right: 4px; }
+.trial-bar a { margin-left: auto; color: var(--paper); text-decoration: underline; text-underline-offset: 3px; }
+.trial-bar.trial-ending { background: color-mix(in srgb, var(--down) 18%, transparent); }
+@media (max-width: 720px) {
+  .trial-bar { padding: 6px 14px; font-size: 12px; }
+  .trial-detail { display: none; }
+}

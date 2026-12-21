@@ -195,3 +195,9 @@ async def test_company_news_prefers_publisher_pool(monkeypatch):
     out = await newsroom.company_news("HDFCBANK.NS")
     assert out["items"] and all("HDFC Bank" in (i["title"] + i["summary"]) for i in out["items"])
     assert all("google" not in i["url"] for i in out["items"])
+
+
+def test_em_dashes_are_normalised():
+    from app.services import branding
+    assert newsroom.clean_text("Sensex jumps\u2014IT leads") == "Sensex jumps - IT leads"
+    assert branding.scrub("Nifty \u2014 a record") == "Nifty - a record"

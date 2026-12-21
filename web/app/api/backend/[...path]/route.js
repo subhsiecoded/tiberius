@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { hasValidSession, isSameOriginRequest, SESSION_COOKIE } from "@/lib/auth";
+import { getSession, isSameOriginRequest, SESSION_COOKIE } from "@/lib/auth";
+import { AiQuota, TRIAL } from "@/lib/trial";
 import { Breaker, POST_PATHS, RateLimiter, SECURITY_HEADERS, SingleFlight, TtlCache, cacheKey, fetchWithRetry, matchRoute, scrubBody, sseScrubber, validateQuery } from "@/lib/gateway";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,8 @@ const flights = new SingleFlight();
 const limiter = new RateLimiter(240, 6);
 const aiLimiter = new RateLimiter(12, 0.1);
 const breaker = new Breaker(5, 10000);
+const trialLimiter = new RateLimiter(120, 2);
+const trialQuota = new AiQuota(TRIAL.aiQuestions);
 
 function reply(body, status, extra = {}) {
     return new NextResponse(typeof body === "string" ? body : JSON.stringify(body), {
@@ -57,7 +60,8 @@ async function load(target, token, slow) {
 
 export async function GET(request, context) {
     const requestId = randomUUID().slice(0, 8);
-    if (!(await hasValidSession()))
+    const session = await getSession();
+    if (!session)
         return reply({ detail: "Unauthorized" }, 401);
     const { path } = await context.params;
     const route = matchRoute(path);
@@ -67,7 +71,7 @@ export async function GET(request, context) {
     if (invalid)
         return reply({ detail: invalid.detail }, invalid.status);
     const who = clientKey(request);
-    const allowed = limiter.take(who, route.slow ? 4 : 1);
+    const allowed = (session.role === "trial" ? trialLimiter : limiter).take(who, route.slow ? 4 : 1);
     if (!allowed.ok)
         return reply({ detail: "Too many requests. Slow down for a moment." }, 429, { "Retry-After": String(allowed.retryAfter) });
     const key = cacheKey(route.path, request.nextUrl.searchParams);
@@ -110,7 +114,8 @@ export async function GET(request, context) {
 export async function POST(request, context) {
     if (!isSameOriginRequest(request))
         return reply({ detail: "Cross-site request refused." }, 403);
-    if (!(await hasValidSession()))
+    const session = await getSession();
+    if (!session)
         return reply({ detail: "Unauthorized" }, 401);
     const { path } = await context.params;
     if (!Array.isArray(path) || !POST_PATHS.has(path.join("/")))
@@ -123,6 +128,13 @@ export async function POST(request, context) {
     const body = await request.text();
     if (body.length > MAX_POST_BYTES)
         return reply({ detail: "Request too large." }, 413);
+    if (session.role === "trial") {
+        if (path.join("/") === "ai/briefing")
+            return reply({ detail: "Daily briefings are not part of the free trial." }, 403);
+        const quota = trialQuota.take(session.jti, session.exp * 1000);
+        if (!quota.ok)
+            return reply({ detail: `The free trial includes ${TRIAL.aiQuestions} AI questions and they are used up. Sign in with an access code for unlimited questions.` }, 429);
+    }
     const config = backendConfig();
     if (config.error)
         return reply({ detail: config.error }, 503);

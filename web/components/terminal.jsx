@@ -268,7 +268,31 @@ function formatMarketDate(value) {
     const date = new Date(Number.isFinite(numeric) && Math.abs(numeric) < 1e12 ? numeric * 1000 : value);
     return Number.isNaN(date.getTime()) ? "-" : date.toLocaleDateString();
 }
-export default function Terminal() {
+function TrialBar({ trial }) {
+    const [left, setLeft] = useState(() => Math.max(0, trial.endsAt - clockMs()));
+    useEffect(() => {
+        let done = false;
+        const tick = () => {
+            const remaining = Math.max(0, trial.endsAt - clockMs());
+            setLeft(remaining);
+            if (remaining <= 0 && !done) {
+                done = true;
+                fetch("/api/logout", { method: "POST" }).finally(() => window.location.replace("/login?trial=ended"));
+            }
+        };
+        const id = window.setInterval(tick, 1000);
+        return () => window.clearInterval(id);
+    }, [trial.endsAt]);
+    const minutes = Math.floor(left / 60000);
+    const seconds = Math.floor((left % 60000) / 1000);
+    return <div className={`trial-bar${left < 5 * 60000 ? " trial-ending" : ""}`} role="status">
+      <span><b>Free trial</b> {minutes}:{String(seconds).padStart(2, "0")} left</span>
+      <span className="trial-detail">Includes {trial.aiQuestions} AI questions. Read-only, nothing is saved to an account.</span>
+      <Link href="/login">Sign in with an access code</Link>
+    </div>;
+}
+
+export default function Terminal({ trial = null }) {
     const router = useRouter();
     const [watchlist, setWatchlist] = useState(DEFAULT_SYMBOLS);
     const [selected, setSelected] = useState("RELIANCE.NS");
@@ -1292,6 +1316,7 @@ export default function Terminal() {
         }
     }
     return (<main className="terminal-shell">
+      {trial && <TrialBar trial={trial}/>}
       <header className="terminal-header">
         <div className="brand-lockup"><span className="brand-name"><BrandMark/>tiberius</span><span className="brand-tag">Indian markets research</span></div>
         <div className="view-switch iconable" role="tablist" aria-label="View"><button type="button" role="tab" title="Board" aria-selected={boardOpen && !deskOpen && !functionsOpen} onClick={() => showView("board")}><IconLabel name="board">Board</IconLabel></button><button type="button" role="tab" title="Advisor" aria-selected={deskOpen} onClick={() => showView("advisor")}><IconLabel name="advisor">Advisor</IconLabel></button><button type="button" role="tab" title="Terminal" aria-selected={!boardOpen && !deskOpen && !functionsOpen} onClick={() => showView("terminal")}><IconLabel name="terminal">Terminal</IconLabel></button><button type="button" role="tab" title="Functions" aria-selected={functionsOpen} onClick={() => showView("functions")}><IconLabel name="functions">Functions</IconLabel></button></div>

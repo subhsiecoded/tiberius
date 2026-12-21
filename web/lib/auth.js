@@ -1,11 +1,13 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { TRIAL, trialsEnabled } from "./trial.js";
 
 const PRODUCTION = process.env.NODE_ENV === "production";
 
 export const SESSION_COOKIE = PRODUCTION ? "__Host-tiberius_session" : "tiberius_session";
 const SESSION_SECONDS = Math.round(Math.min(24, Math.max(1, Number(process.env.TERMINAL_SESSION_HOURS) || 12)) * 3600);
+const TRIAL_SECONDS = Math.round(TRIAL.minutes * 60);
 const CLOCK_SKEW_SECONDS = 60;
 
 const WEAK_PREFIX = /^(replace-with-|change-this-|dev-only-)/i;
@@ -24,6 +26,10 @@ function rootSecret() {
 
 function subkey(purpose) {
     return createHmac("sha256", rootSecret()).update(`tiberius:v1:${purpose}`).digest();
+}
+
+export function trialKey() {
+    return subkey("trial");
 }
 
 function sign(payload) {
@@ -45,48 +51,68 @@ function safeEqual(a, b) {
     return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function createSessionCookieValue(userAgent = "") {
+export function createSessionCookieValue(userAgent = "", { trial = false } = {}) {
     const now = Math.floor(Date.now() / 1000);
-    const claims = { v: 2, iat: now, exp: now + SESSION_SECONDS, jti: randomBytes(16).toString("base64url"), bnd: sessionBinding(), dev: deviceBinding(userAgent) };
+    const claims = { v: 2, iat: now, exp: now + (trial ? TRIAL_SECONDS : SESSION_SECONDS), jti: randomBytes(16).toString("base64url"), bnd: sessionBinding(), dev: deviceBinding(userAgent) };
+    if (trial)
+        claims.r = "t";
     const payload = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
     return `${payload}.${sign(payload)}`;
 }
 
-export function verifySessionValue(value, userAgent = "") {
+export function readSession(value, userAgent = "") {
     if (!value || typeof value !== "string" || value.length > 1024)
-        return false;
+        return null;
     const [payload, supplied, extra] = value.split(".");
     if (!payload || !supplied || extra !== undefined)
-        return false;
+        return null;
     let expected;
     try {
         expected = sign(payload);
     }
     catch {
-        return false;
+        return null;
     }
     if (!safeEqual(supplied, expected))
-        return false;
+        return null;
     try {
         const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
         const now = Math.floor(Date.now() / 1000);
-        return claims?.v === 2
+        const trial = claims?.r === "t";
+        if (claims?.r !== undefined && !trial)
+            return null;
+        const ok = claims?.v === 2
             && typeof claims.exp === "number" && typeof claims.iat === "number"
             && claims.exp > now
             && claims.iat <= now + CLOCK_SKEW_SECONDS
-            && claims.exp - claims.iat <= SESSION_SECONDS
+            && claims.exp - claims.iat <= (trial ? TRIAL_SECONDS : SESSION_SECONDS)
+            && (!trial || trialsEnabled())
+            && typeof claims.jti === "string"
             && typeof claims.bnd === "string" && safeEqual(claims.bnd, sessionBinding())
             && typeof claims.dev === "string" && safeEqual(claims.dev, deviceBinding(userAgent));
+        return ok ? { role: trial ? "trial" : "owner", exp: claims.exp, iat: claims.iat, jti: claims.jti } : null;
     }
     catch {
-        return false;
+        return null;
     }
+}
+
+export function verifySessionValue(value, userAgent = "") {
+    return readSession(value, userAgent) !== null;
+}
+
+export async function getSession() {
+    const [jar, head] = await Promise.all([cookies(), headers()]);
+    return readSession(jar.get(SESSION_COOKIE)?.value, head.get("user-agent") || "");
 }
 
 export async function hasValidSession() {
     const [jar, head] = await Promise.all([cookies(), headers()]);
     return verifySessionValue(jar.get(SESSION_COOKIE)?.value, head.get("user-agent") || "");
 }
+
+export const TRIAL_COOKIE = PRODUCTION ? "__Host-tiberius_trial" : "tiberius_trial";
+export const TRIAL_SESSION_SECONDS = TRIAL_SECONDS;
 
 export function sessionCookie(value, maxAge = SESSION_SECONDS) {
     return {

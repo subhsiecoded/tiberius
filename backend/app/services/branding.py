@@ -5,6 +5,9 @@ _VENDOR_URL = re.compile(r"(?i)https?://[^\s'\")\]]*(yahoo|upstox|finnhub|coinge
 _MD_LINK = re.compile(r"(?i)\[([^\]]*)\]\((https?://[^)\s]*(yahoo|upstox|finnhub|coingecko|news\.google)[^)\s]*)\)")
 
 
+_EM_DASH = re.compile("[ \t]*\u2014[ \t]*")
+
+
 def mentions_vendor(*values) -> bool:
     return any(isinstance(v, str) and (_VENDOR.search(v) or _VENDOR_URL.search(v)) for v in values)
 
@@ -15,6 +18,7 @@ def scrub(text: str) -> str:
     text = _MD_LINK.sub(lambda m: _VENDOR.sub("market data", m.group(1)), text)
     text = _VENDOR_URL.sub("the data source", text)
     text = _VENDOR.sub("market data", text)
+    text = _EM_DASH.sub(" - ", text)
     return re.sub(r"(?i)market data(\s+market data)+", "market data", text)
 
 

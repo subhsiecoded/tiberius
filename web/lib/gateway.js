@@ -40,6 +40,7 @@ export function matchRoute(parts) {
 
 const VENDOR_WORDS = /\b(yahoo\s*!?\s*finance|yahoo|upstox|finnhub|coingecko|google\s+news|duckduckgo|nsearchives)\b/gi;
 const VENDOR_HOSTS = /(^|\.)(yahoo\.com|yimg\.com|upstox\.com|finnhub\.io|coingecko\.com|news\.google\.com|duckduckgo\.com)$/i;
+const EM_DASH = /[ \t]*\u2014[ \t]*/g;
 const URL_IN_TEXT = /https?:\/\/[^\s"'<>)\]]+/gi;
 const DROP_KEYS = new Set(["provider", "providers", "vendor", "vendors", "source_provider", "constituents_source", "upstream", "data_source"]);
 const URL_KEYS = new Set(["url", "link", "href", "image", "thumbnail", "logo"]);
@@ -59,6 +60,7 @@ export function scrubText(text) {
     return text
         .replace(URL_IN_TEXT, (u) => (isVendorUrl(u) ? "" : u))
         .replace(VENDOR_WORDS, "market data")
+        .replace(EM_DASH, " - ")
         .replace(/market data(\s+market data)+/gi, "market data");
 }
 

@@ -125,7 +125,7 @@ _SUFFIX = re.compile(r"\s*(Ltd\.?|Limited\.?)\s*$", re.IGNORECASE)
 
 def clean_text(text: str | None, limit: int = 300) -> str:
     text = html.unescape(_TAG.sub(" ", html.unescape(text or "")))
-    text = _WS.sub(" ", text).strip()
+    text = _WS.sub(" ", re.sub("\\s*\u2014\\s*", " - ", text)).strip()
     return text if len(text) <= limit else text[: limit - 1].rsplit(" ", 1)[0] + "..."
 
 

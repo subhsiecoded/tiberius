@@ -119,3 +119,9 @@ test("fetchWithRetry retries once on 503 then returns", async () => {
     await assert.rejects(fetchWithRetry("u", {}, { fetchImpl: failing, delay: () => 0 }));
     assert.equal(m, 2);
 });
+
+test("em dashes from publishers and the AI become plain hyphens", () => {
+    assert.equal(scrubText("Sensex jumps\u2014IT leads"), "Sensex jumps - IT leads");
+    assert.equal(scrubText("Nifty \u2014 a record"), "Nifty - a record");
+    assert.equal(JSON.stringify(scrub({ a: ["x\u2014y"] })).includes("\u2014"), false);
+});
