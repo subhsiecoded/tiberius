@@ -1,0 +1,23 @@
+#!/bin/sh
+[ -n "$TIBERIUS_SYNC" ] && exit 0
+gitdir=$(git rev-parse --git-dir)
+if [ -d "$gitdir/rebase-merge" ] || [ -d "$gitdir/rebase-apply" ] || [ -f "$gitdir/MERGE_HEAD" ]; then
+  exit 0
+fi
+branch=$(git symbolic-ref --short -q HEAD) || exit 0
+[ "$branch" = "master" ] || exit 0
+export TIBERIUS_SYNC=1
+if ! git fetch -q origin master; then
+  echo "tiberius: could not reach GitHub to check for new commits. If git push is rejected, commit again when you are online."
+  exit 0
+fi
+if git merge-base --is-ancestor origin/master HEAD; then
+  exit 0
+fi
+if git rebase -q --autostash origin/master; then
+  echo "tiberius: added the latest GitHub commits under yours. Ready for git push."
+else
+  git rebase --abort
+  echo "tiberius: your commit and a GitHub commit changed the same lines, so nothing was moved. Your commit is safe; ask for help before pushing."
+fi
+exit 0
