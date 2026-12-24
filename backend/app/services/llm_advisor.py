@@ -13,7 +13,7 @@ from email.utils import parsedate_to_datetime
 import httpx
 
 from app.config import Settings, get_settings
-from app.services import ai_advisor, ai_runtime, branding, ipo_feed, market_data, research_data, yahoo_client
+from app.services import ai_advisor, ai_runtime, branding, ipo_feed, market_data, research_data, session_clock, yahoo_client
 from app.services.advisor import calculators, knowledge, progress
 from app.services.advisor.analytics import price_history_stats
 from app.services.candle_history import get_candle_snapshot
@@ -588,7 +588,7 @@ async def _tool_market_calendar(args: dict) -> dict:
     holidays = await research_data.market_holidays()
     upcoming = [h for h in holidays if (h.get("date") or "") >= datetime.now(research_data.IST).date().isoformat()][:8]
     return {"session": research_data.session_on(day, holidays), "upcoming_holidays": upcoming,
-            "hours": "pre-open 09:00-09:08, normal 09:15-15:30 IST, closing session to 16:00; settlement T+1"}
+            "hours": f"{session_clock.HOURS_TEXT}; most F&O contracts trade to 15:45, contracts expiring that day stop at 15:30; settlement T+1"}
 
 
 async def _tool_web_lookup(args: dict) -> dict:

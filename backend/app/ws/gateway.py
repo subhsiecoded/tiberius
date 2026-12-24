@@ -8,6 +8,7 @@ from jose import JWTError, jwt
 
 from app.config import get_settings, get_frontend_origins, parse_frontend_origins
 
+from app.services.market_tape import tape
 from app.services.pubsub import broker
 from app.services.watch_registry import registry
 from app.services.symbols import normalize_symbol
@@ -19,6 +20,7 @@ HEARTBEAT_INTERVAL_SECONDS = 15
 MAX_SYMBOLS_PER_CONNECTION = 50
 MAX_CONNECTIONS_PER_IP = 20
 MAX_CLIENT_MESSAGE_BYTES = 4096
+MAX_QUEUED_MESSAGES = 2000
 TICKET_AUDIENCE = "tiberius-ws"
 TICKET_ISSUER = "tiberius-web"
 MAX_TICKET_LIFETIME_SECONDS = 300
@@ -67,6 +69,7 @@ def _consume_ticket_id(jti: str, expires_at: float) -> bool:
 async def ticks_ws(websocket: WebSocket) -> None:
     settings = get_settings()
     client_ip = websocket.client.host if websocket.client else "unknown"
+    allow_market = not settings.terminal_ws_secret
 
     async def reject(reason: str, code: int = status.WS_1008_POLICY_VIOLATION) -> None:
         logger.warning(json.dumps({"event": "ws_reject", "reason": reason, "client_ip": client_ip}))
@@ -105,6 +108,7 @@ async def ticks_ws(websocket: WebSocket) -> None:
                     raise JWTError("ticket lifetime too long")
                 if not _consume_ticket_id(str(payload["jti"]), float(payload["exp"])):
                     raise JWTError("ticket already used")
+                allow_market = payload.get("market") is True
             except (JWTError, KeyError, TypeError, ValueError) as exc:
                 await reject(f"ticket_invalid {type(exc).__name__}: {str(exc)[:60]}")
                 return
@@ -125,9 +129,35 @@ async def ticks_ws(websocket: WebSocket) -> None:
     _connections_per_ip[client_ip] = _connections_per_ip.get(client_ip, 0) + 1
     logger.info(json.dumps({"event": "ws_connect", "client_ip": client_ip}))
 
-    queue: asyncio.Queue[str] = asyncio.Queue()
+    queue: asyncio.Queue[str] = asyncio.Queue(maxsize=MAX_QUEUED_MESSAGES)
     subscribed: set[str] = set()
     board = {"on": False}
+    market = {"on": False, "since": 0, "said": 0.0}
+
+    async def relay_market() -> None:
+        while True:
+            if not market["on"]:
+                await asyncio.sleep(0.5)
+                continue
+            wait = 1.0
+            try:
+                await tape.ensure()
+                payload = tape.delta(market["since"])
+                wait = max(0.5, min(2.0, payload["refresh_ms"] / 1000))
+            except Exception as exc:
+                logger.info("market push failed: %s", type(exc).__name__)
+                await asyncio.sleep(3.0)
+                continue
+            rows = [row for row in payload["rows"] if market_sent.get(row[0]) != (row[1], row[2], row[3])]
+            now = time.time()
+            if rows or now - market["said"] >= 5:
+                market_sent.update({row[0]: (row[1], row[2], row[3]) for row in rows})
+                await websocket.send_text(json.dumps({"type": "market", **payload, "rows": rows}))
+                market["said"] = now
+            market["since"] = payload["seq"]
+            await asyncio.sleep(wait)
+
+    market_sent: dict[str, tuple] = {}
 
     async def relay_ticks() -> None:
         while True:
@@ -158,6 +188,14 @@ async def ticks_ws(websocket: WebSocket) -> None:
                 elif msg.get("board") is False and board["on"]:
                     broker.unsubscribe(BOARD_CHANNEL, queue)
                     board["on"] = False
+            if "market" in msg:
+                if msg.get("market") is True and allow_market:
+                    since = msg.get("since")
+                    market["since"] = int(since) if isinstance(since, (int, float)) and 0 < since < 1e14 else 0
+                    market_sent.clear()
+                    market["on"] = True
+                else:
+                    market["on"] = False
             subscribe = msg.get("subscribe", [])
             unsubscribe = msg.get("unsubscribe", [])
             if not isinstance(subscribe, list):
@@ -185,6 +223,7 @@ async def ticks_ws(websocket: WebSocket) -> None:
         asyncio.create_task(relay_ticks()),
         asyncio.create_task(heartbeat()),
         asyncio.create_task(handle_client_messages()),
+        asyncio.create_task(relay_market()),
     ]
     try:
         done, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

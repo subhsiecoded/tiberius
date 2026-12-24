@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasValidSession } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { createWebSocketTicket } from "@/lib/tickets";
 
 export const runtime = "nodejs";
@@ -34,7 +34,8 @@ function resolveWebSocketBaseUrl() {
 }
 
 export async function GET() {
-  if (!(await hasValidSession())) {
+  const session = await getSession();
+  if (!session) {
     return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
   }
 
@@ -57,7 +58,7 @@ export async function GET() {
     );
   }
 
-  const ticket = createWebSocketTicket();
+  const ticket = createWebSocketTicket({ market: session.role !== "trial" });
   if (process.env.NODE_ENV === "production" && !ticket) {
     return NextResponse.json(
       { detail: "Unable to issue the live-stream ticket. Check TERMINAL_WS_SECRET." },

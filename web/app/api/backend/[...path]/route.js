@@ -70,8 +70,10 @@ export async function GET(request, context) {
     const invalid = validateQuery(request.nextUrl.searchParams, request.nextUrl.search);
     if (invalid)
         return reply({ detail: invalid.detail }, invalid.status);
+    if (route.owner && session.role === "trial")
+        return reply({ detail: "Whole-market live prices are not part of the free trial." }, 403);
     const who = clientKey(request);
-    const allowed = (session.role === "trial" ? trialLimiter : limiter).take(who, route.slow ? 4 : 1);
+    const allowed = (session.role === "trial" ? trialLimiter : limiter).take(who, route.cost ?? (route.slow ? 4 : 1));
     if (!allowed.ok)
         return reply({ detail: "Too many requests. Slow down for a moment." }, 429, { "Retry-After": String(allowed.retryAfter) });
     const key = cacheKey(route.path, request.nextUrl.searchParams);

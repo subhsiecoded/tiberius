@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import TapePanel from "./tape-panel";
 import LineChart, { inrCompact } from "./line-chart";
+import { CommandInput } from "../terminal-cursor";
 import { displaySymbol } from "../../lib/symbols";
 import { FUNCTIONS, STRATEGIES, backtestQuery, describeAlert, holdingsParam, normalizeSymbol, parseAlert, parseBacktest, parseCompare, parseFunction, parseHoldingLine } from "../../lib/functions";
 
@@ -381,7 +383,7 @@ function FuncPanel({ onRun }) {
     </section>)}</div>;
 }
 
-export default function FunctionsDesk({ load, command, onCommand, alerts, setAlerts, onOpenChart, onBoard, onScreener, onIpo, onLearn }) {
+export default function FunctionsDesk({ load, trial, command, onCommand, alerts, setAlerts, onOpenChart, onBoard, onScreener, onIpo, onLearn }) {
     const [text, setText] = useState("");
     const [problem, setProblem] = useState("");
     const input = useRef(null);
@@ -433,7 +435,7 @@ export default function FunctionsDesk({ load, command, onCommand, alerts, setAle
       <div className="fn-main">
         <form className="fn-bar" onSubmit={submit}>
           <span className="fn-prompt" aria-hidden="true">›</span>
-          <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a function and press Enter, for example BT RELIANCE sma 20 50" aria-label="Function" autoComplete="off" spellCheck={false}/>
+          <CommandInput inputRef={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a function and press Enter, for example BT RELIANCE sma 20 50" aria-label="Function"/>
           <button type="submit">Go</button>
         </form>
         {problem && <div className="fn-error-line">{problem}</div>}
@@ -447,6 +449,7 @@ export default function FunctionsDesk({ load, command, onCommand, alerts, setAle
           {current.code === "BT" && <BacktestPanel key={command} load={load} args={current.args} onRun={run}/>}
           {current.code === "PORT" && <PortfolioPanel load={load} onPick={pick}/>}
           {current.code === "ALRT" && <AlertsPanel key={command} alerts={alerts} setAlerts={setAlerts} initial={current.args}/>}
+          {current.code === "ALL" && <TapePanel key={command} trial={trial} onOpenChart={onOpenChart} initial={current.args.join(" ")}/>}
           {current.code === "FUNC" && <FuncPanel onRun={run}/>}
         </div>
       </div>

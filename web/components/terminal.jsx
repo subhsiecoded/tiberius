@@ -14,13 +14,17 @@ import AdvisorDesk from "./advisor-desk";
 import PanelBoundary from "./panel-boundary";
 import BrandMark from "./brand-mark";
 import { displaySymbol, exchangeOf } from "../lib/symbols";
+import Ticker from "./ticker";
+import TerminalCursor, { CommandInput } from "./terminal-cursor";
+import { NO_LIVE, advanceLive, cleanCandles, mergeLive } from "../lib/chart-math";
+import { marketPhase, marketSession, phaseLabel, rememberStatus } from "../lib/market-clock";
+import { tapeStore } from "../lib/tape";
 const DEFAULT_SYMBOLS = ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "^NSEI", "^NSEBANK", "BTC-USD", "AAPL"];
 const INTERVALS = ["1m", "5m", "15m", "1h", "1d", "1w"];
 const CATEGORIES = ["gainers", "losers", "active", "turnover", "unusual-volume", "all"];
 const RESERVED = new Set(["INDIA-MOVERS", "INDIA", "SCREENER", "NSE", "MOVERS", "GAINERS", "LOSERS", "ACTIVE", "TURNOVER", "UNUSUAL-VOLUME"]);
 const SYMBOL_ALIASES = { NVIDIA: "NVDA", "NVIDIA CORP": "NVDA", "NVIDIA CORPORATION": "NVDA" };
-const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9.^=_-]{0,31}$/;
-const BLOCKS = " ▁▂▃▄▅▆▇█";
+const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9.^=&_-]{0,31}$/;
 async function api(path, init) {
     const endpoint = `/api/backend/${path.replace(/^\//, "")}`;
     let response;
@@ -49,7 +53,17 @@ async function api(path, init) {
     }
     return payload;
 }
-const fetchBoard = () => api("market/board");
+async function fetchBoard() {
+    const board = await api("market/board");
+    rememberStatus(board?.market_status);
+    return board;
+}
+const FONT_NAMES = { tiberius: "tiberius Mono", plex: "IBM Plex Mono" };
+function applyFont(name) {
+    document.documentElement.dataset.font = name;
+    document.cookie = `tb-font=${name}; path=/; max-age=31536000; samesite=lax`;
+    window.dispatchEvent(new Event("tb-theme"));
+}
 function cleanSymbols(values) {
     const cleaned = [];
     for (const value of values) {
@@ -59,35 +73,6 @@ function cleanSymbols(values) {
             cleaned.push(symbol);
     }
     return cleaned;
-}
-function resample(values, width) {
-    if (!values.length)
-        return Array(width).fill(0);
-    if (width <= 1)
-        return [values[values.length - 1]];
-    if (values.length >= width) {
-        return Array.from({ length: width }, (_, i) => values[Math.round(i * (values.length - 1) / (width - 1))]);
-    }
-    return Array.from({ length: width }, (_, i) => values[Math.min(Math.floor(i * values.length / width), values.length - 1)]);
-}
-function renderChart(prices, width, height) {
-    if (!prices.length)
-        return { lines: [], directions: [], lo: 0, hi: 0 };
-    const sampled = resample(prices, width);
-    if (!sampled.length)
-        return { lines: [], directions: [], lo: 0, hi: 0 };
-    const lo = Math.min(...sampled);
-    const hi = Math.max(...sampled);
-    const range = (hi - lo) || 1;
-    const levels = sampled.map((price) => Math.min(Math.max(Math.round((price - lo) / range * height * 8), 0), height * 8));
-    const lines = [];
-    for (let row = 0; row < height; row += 1) {
-        const fromBottom = height - 1 - row;
-        const base = fromBottom * 8;
-        lines.push(levels.map((level) => BLOCKS[Math.min(Math.max(level - base, 0), 8)]));
-    }
-    const directions = sampled.map((price, index) => index === 0 || price >= sampled[index - 1]);
-    return { lines, directions, lo, hi };
 }
 function number(value, decimals = 2, fallback = "-") {
     if (value === null || value === undefined || value === "")
@@ -110,7 +95,7 @@ function parseCommand(raw) {
     if (!parts.length)
         return { verb: "", args: [] };
     const verb = parts[0].toLowerCase();
-    const known = new Set(["add", "watch", "rm", "remove", "unwatch", "select", "sel", "search", "find", "india", "movers", "india-movers", "screener", "nse", "news", "interval", "int", "ai-suggest", "ai", "ask", "research", "deep", "chat", "briefing", "profile", "ipo", "ipos", "board", "dashboard", "terminal", "quit", "exit", "help", "?", "learn", "course", "define", "glossary"]);
+    const known = new Set(["add", "watch", "rm", "remove", "unwatch", "select", "sel", "search", "find", "india", "movers", "india-movers", "screener", "nse", "news", "interval", "int", "ai-suggest", "ai", "ask", "research", "deep", "chat", "briefing", "profile", "ipo", "ipos", "board", "dashboard", "terminal", "quit", "exit", "help", "?", "learn", "course", "define", "glossary", "font"]);
     if (!known.has(verb)) {
         if (parts.length >= 3 || /\?\s*$/.test(raw))
             return { verb: "ask", args: parts };
@@ -153,7 +138,7 @@ function parseAiArgs(args, watchlist) {
 }
 const PROFILE_KEY = "tiberius.advisor.profile.v1";
 const ALERTS_KEY = "tiberius.alerts.v1";
-const FUNCTION_VERBS = new Set(["top", "brief", "am", "morning", "trends", "trend", "nt", "cn", "comp", "compare", "vs", "bt", "backtest", "port", "portfolio", "pf", "alrt", "alert", "alerts", "gp", "most", "eqs", "func", "functions", "menu"]);
+const FUNCTION_VERBS = new Set(["top", "brief", "am", "morning", "trends", "trend", "nt", "cn", "comp", "compare", "vs", "bt", "backtest", "port", "portfolio", "pf", "alrt", "alert", "alerts", "gp", "most", "eqs", "func", "functions", "menu", "all", "tape", "stocks"]);
 function readStored(key, fallback) {
     if (typeof window === "undefined") return fallback;
     try {
@@ -223,42 +208,6 @@ function calculateIndicators(candles) {
     };
 }
 
-export function marketSession(now = new Date()) {
-    const ist = new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60000);
-    const day = ist.getDay();
-    const minutes = ist.getHours() * 60 + ist.getMinutes();
-    if (day === 0 || day === 6) return "closed";
-    if (minutes >= 540 && minutes < 555) return "pre-open";
-    if (minutes >= 555 && minutes < 940) return "open";
-    return "closed";
-}
-const INTERVAL_SECONDS = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1d": 86400, "1w": 604800 };
-function candleSeconds(ts) {
-    if (typeof ts === "number") return ts > 1e11 ? ts / 1000 : ts;
-    const parsed = Date.parse(ts);
-    return Number.isFinite(parsed) ? parsed / 1000 : NaN;
-}
-export function withLiveBar(candles, quote, interval) {
-    const last = candles.at(-1);
-    const ltp = Number(quote?.ltp);
-    if (!last || !Number.isFinite(ltp) || ltp <= 0) return candles;
-    const step = INTERVAL_SECONDS[interval] || 86400;
-    const lastStart = candleSeconds(last.ts);
-    const quoteTs = candleSeconds(quote.ts) || Date.now() / 1000;
-    if (!Number.isFinite(lastStart) || quoteTs < lastStart) return candles;
-    if (quoteTs < lastStart + step || step >= 86400) {
-        if (step >= 86400 && quoteTs >= lastStart + step && marketSession() !== "closed") {
-            const open = Number(quote.open) || ltp;
-            return [...candles, { ts: new Date(quoteTs * 1000).toISOString(), open, high: Math.max(Number(quote.high) || ltp, ltp), low: Math.min(Number(quote.low) || ltp, ltp), close: ltp, volume: Number(quote.volume) || 0 }];
-        }
-        const high = Math.max(Number(last.high) || ltp, ltp);
-        const low = Math.min(Number(last.low) || ltp, ltp);
-        if (last.close === ltp && last.high === high && last.low === low) return candles;
-        return [...candles.slice(0, -1), { ...last, close: ltp, high, low }];
-    }
-    const start = lastStart + Math.floor((quoteTs - lastStart) / step) * step;
-    return [...candles, { ts: new Date(start * 1000).toISOString(), open: ltp, high: ltp, low: ltp, close: ltp, volume: 0 }];
-}
 function formatUtcTime(date) {
     return `${date.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false })} IST`;
 }
@@ -294,12 +243,12 @@ function TrialBar({ trial }) {
 
 export default function Terminal({ trial = null }) {
     const router = useRouter();
+    const owner = !trial;
     const [watchlist, setWatchlist] = useState(DEFAULT_SYMBOLS);
     const [selected, setSelected] = useState("RELIANCE.NS");
     const [quotes, setQuotes] = useState({});
     const [tracked, setTracked] = useState([]);
-    const [candles, setCandles] = useState([]);
-    const [indicators, setIndicators] = useState({});
+    const [candles, setCandles] = useState({ key: "", rows: [] });
     const [interval, setIntervalValue] = useState("1d");
     const [status, setStatus] = useState("connecting");
     const [pollOk, setPollOk] = useState(false);
@@ -362,8 +311,6 @@ export default function Terminal({ trial = null }) {
     };
     const [advisorProfile, setAdvisorProfile] = useState(() => readStored(PROFILE_KEY, {}));
     const commandInput = useRef(null);
-    const chartViewport = useRef(null);
-    const [chartWidth, setChartWidth] = useState(96);
     const wsRef = useRef(null);
     const chartRequestId = useRef(0);
     const sideRequestId = useRef(0);
@@ -372,15 +319,15 @@ export default function Terminal({ trial = null }) {
     const mounted = useRef(false);
     const manualDisconnect = useRef(false);
     const selectedQuote = quotes[selected];
-    const historyCandles = useMemo(
-        () => Array.isArray(candles)
-            ? candles.filter((row) => row && typeof row === "object" && row.close !== null && row.close !== undefined && Number.isFinite(Number(row.close)))
-                .map((row) => ({ ...row, close: Number(row.close) }))
-            : [],
-        [candles]
-    );
-    const safeCandles = useMemo(() => withLiveBar(historyCandles, selectedQuote, interval), [historyCandles, selectedQuote, interval]);
-    const chart = useMemo(() => renderChart(safeCandles.map((row) => row.close), chartWidth, 15), [safeCandles, chartWidth]);
+    const [live, setLive] = useState(NO_LIVE);
+    const nextLive = advanceLive(live, `${selected}:${interval}`, selectedQuote, interval);
+    if (nextLive !== live) setLive(nextLive);
+    const historyCandles = useMemo(() => (candles.key === `${selected}:${interval}` ? cleanCandles(candles.rows) : []), [candles, selected, interval]);
+    const safeCandles = useMemo(() => mergeLive(historyCandles, nextLive, interval), [historyCandles, nextLive, interval]);
+    const chartAlerts = useMemo(() => alerts.filter((a) => a.symbol === selected && !a.firedAt && a.kind !== "move").map((a) => ({ price: a.value, op: a.kind })), [alerts, selected]);
+    const chart = useMemo(() => ({ hi: Math.max(...safeCandles.map((row) => row.high)), lo: Math.min(...safeCandles.map((row) => row.low)) }), [safeCandles]);
+    const indicators = useMemo(() => calculateIndicators(safeCandles), [safeCandles]);
+    const tickerSymbols = useMemo(() => cleanSymbols([...watchlist, selected]), [watchlist, selected]);
     const chartLast = safeCandles.at(-1)?.close ?? selectedQuote?.ltp;
     const visibleScreenerRows = useMemo(() => {
         const rows = screener?.results || [];
@@ -505,17 +452,6 @@ export default function Terminal({ trial = null }) {
         }, notice.level === "error" ? 12000 : 8000));
         return () => timers.forEach((timer) => window.clearTimeout(timer));
     }, [notices]);
-    useEffect(() => {
-        const element = chartViewport.current;
-        if (!element)
-            return;
-        const observer = new ResizeObserver((entries) => {
-            const width = entries[0]?.contentRect.width || element.clientWidth;
-            setChartWidth(Math.max(36, Math.min(180, Math.floor(width / 8.7))));
-        });
-        observer.observe(element);
-        return () => observer.disconnect();
-    }, []);
     const refreshQuotes = useCallback(async () => {
         const symbols = cleanSymbols(deskOpen ? [...tracked, selected, ...watchlist] : [...watchlist, selected]).slice(0, 50);
         if (!symbols.length)
@@ -546,8 +482,7 @@ export default function Terminal({ trial = null }) {
             if (requestId !== chartRequestId.current) return;
             if (!Array.isArray(history)) throw new Error("The market API returned an invalid candle payload");
             const rows = history.filter((row) => row && typeof row === "object");
-            setCandles(rows);
-            setIndicators(calculateIndicators(rows));
+            setCandles({ key: `${selected}:${interval}`, rows });
             setFeedback(`chart updated · ${displaySymbol(selected)} · ${interval}`);
         }
         catch (error) {
@@ -560,6 +495,27 @@ export default function Terminal({ trial = null }) {
         }
     }, [selected, interval]);
     const streaming = status === "live";
+    useEffect(() => {
+        if (trial) return undefined;
+        let timer;
+        let alive = true;
+        const loop = async () => {
+            let wait = 5000;
+            const { at, seq, refreshMs } = tapeStore.meta;
+            const pushed = streaming && Date.now() - at < 12000;
+            if (!document.hidden && !pushed) {
+                try {
+                    tapeStore.apply(await api(`market/tape?since=${tapeStore.names.size ? seq : 0}`));
+                    wait = Math.max(2000, Math.min(60000, refreshMs));
+                } catch {
+                    wait = 20000;
+                }
+            }
+            if (alive) timer = window.setTimeout(loop, wait);
+        };
+        timer = window.setTimeout(loop, streaming ? 4000 : 0);
+        return () => { alive = false; window.clearTimeout(timer); };
+    }, [streaming, trial]);
     useEffect(() => {
         let timer;
         let alive = true;
@@ -701,7 +657,7 @@ export default function Terminal({ trial = null }) {
                     lastHeartbeat = Date.now();
                     setStatus("live");
                     try {
-                        candidate.send(JSON.stringify({ subscribe: wantedSymbols.current, board: true }));
+                        candidate.send(JSON.stringify({ subscribe: wantedSymbols.current, board: true, ...(owner ? { market: true, since: tapeStore.names.size ? tapeStore.meta.seq : 0 } : {}) }));
                     } catch {
                         candidate.close(4000, "subscription send failed");
                     }
@@ -716,7 +672,13 @@ export default function Terminal({ trial = null }) {
                         }
                         if (message.type === "board" && message.board && typeof message.board === "object") {
                             lastHeartbeat = Date.now();
+                            rememberStatus(message.board.market_status);
                             window.dispatchEvent(new CustomEvent("tb-board", { detail: message.board }));
+                            return;
+                        }
+                        if (message.type === "market") {
+                            lastHeartbeat = Date.now();
+                            tapeStore.apply(message);
                             return;
                         }
                         if (typeof message.symbol === "string" && message.symbol.length <= 32) {
@@ -795,7 +757,7 @@ export default function Terminal({ trial = null }) {
             socket?.close(1000, "component unmounted");
             if (wsRef.current === socket) wsRef.current = null;
         };
-    }, [router]);
+    }, [router, owner]);
     useEffect(() => {
         const onKey = (event) => {
             if (event.key === "/" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
@@ -814,7 +776,8 @@ export default function Terminal({ trial = null }) {
         sideRequestId.current += 1;
         setSideLoading(false);
         setSideError("");
-        const symbol = cleanSymbols([raw])[0];
+        const typed = cleanSymbols([raw])[0];
+        const symbol = typed && /^[A-Z0-9&-]+$/.test(typed) && tapeStore.get(`${typed}.NS`) ? `${typed}.NS` : typed;
         if (!symbol) {
             setFeedback(`'${raw}' is not a valid ticker symbol`);
             return;
@@ -1097,6 +1060,16 @@ export default function Terminal({ trial = null }) {
             setFeedback("market board - click any stock for its live depth");
             return;
         }
+        if (verb === "font") {
+            const next = String(args[0] || "").toLowerCase();
+            const current = document.documentElement.dataset.font === "plex" ? "plex" : "tiberius";
+            const name = FONT_NAMES[next] ? next : current === "plex" ? "tiberius" : "plex";
+            if (next && !FONT_NAMES[next])
+                return setFeedback("usage: font tiberius | font plex");
+            applyFont(name);
+            setFeedback(`terminal font: ${FONT_NAMES[name]}`);
+            return;
+        }
         if (verb === "terminal") {
             showView("terminal");
             setFeedback("terminal view");
@@ -1301,6 +1274,12 @@ export default function Terminal({ trial = null }) {
         }
     }
 
+    function addChartAlert(level) {
+        const last = Number(selectedQuote?.ltp ?? chartLast);
+        const kind = level >= last ? "above" : "below";
+        setAlerts([...readStored(ALERTS_KEY, []), { symbol: selected, kind, value: level, id: `${clockMs()}`, createdAt: clockMs() }]);
+        setFeedback(`alert set: ${displaySymbol(selected)} ${kind} ${number(level)} - type ALRT to manage alerts`);
+    }
     async function refreshScreener() {
         const params = new URLSearchParams({ category: screenerCategory, series: "EQ", limit: "50", offset: "0", refresh: "true" });
         await loadScreener(screenerCategory, params);
@@ -1325,12 +1304,12 @@ export default function Terminal({ trial = null }) {
             const polled = status !== "live" && pollOk;
             const connected = status === "live" || polled;
             const cls = !connected ? status : session === "closed" ? "idle" : "live";
-            const label = !connected ? status.charAt(0).toUpperCase() + status.slice(1) : session === "open" ? "Live" : session === "pre-open" ? "Pre-open" : "Market closed";
-            return <><span className={`status-dot ${cls}`} title={connected ? (session === "closed" ? "Showing the last traded prices" : "Prices update in real time while the market is open") : undefined}/> <span className={`status-label ${cls}`}>{label}</span></>;
+            const label = !connected ? status.charAt(0).toUpperCase() + status.slice(1) : phaseLabel(clock || new Date());
+            return <><span className={`status-dot ${cls}`} title={connected ? (session === "closed" ? "Showing the last traded prices" : marketPhase(clock || new Date()) === "closing-auction" ? "The closing auction is setting the official close of stocks with derivatives" : "Prices update in real time while the market is open") : undefined}/> <span className={`status-label ${cls}`}>{label}</span></>;
         })()}<span className="header-clock">{clock ? formatUtcTime(clock) : "--:--:-- IST"}</span><ThemeSwitch/><Link className="logout-button iconable icon-sm" href="/learn" title="Learn"><IconLabel name="learn">Learn</IconLabel></Link><button className="logout-button ask-button iconable" title="Ask tiberius AI" onClick={() => openAdvisor("chat")}><IconLabel name="ask">Ask tiberius AI</IconLabel></button><button className="logout-button iconable icon-sm" title="Sign out" onClick={signOut}><IconLabel name="signout">Sign out</IconLabel></button></div>
       </header>
 
-      {functionsOpen ? <PanelBoundary name="functions"><FunctionsDesk load={api} command={fnCommand} onCommand={openFunction} alerts={alerts} setAlerts={setAlerts}
+      {functionsOpen ? <PanelBoundary name="functions"><FunctionsDesk load={api} trial={Boolean(trial)} command={fnCommand} onCommand={openFunction} alerts={alerts} setAlerts={setAlerts}
         onOpenChart={(symbol) => { showView("terminal"); setMobileView("chart"); void selectSymbol(symbol); }}
         onBoard={() => showView("board")} onScreener={() => { showView("terminal"); void activateSideTab("nse"); }}
         onIpo={() => { showView("terminal"); setMobileView("research"); void activateSideTab("ipo"); }}
@@ -1341,11 +1320,11 @@ export default function Terminal({ trial = null }) {
       <section className="terminal-body" data-view={mobileView}>
         <aside className="watchlist-panel">
           <div className="panel-heading"><span>Watchlist</span><span className="panel-count">{watchlist.length.toString().padStart(2, "0")}</span></div>
-          <div className="watchlist-scroll">
+          <div className="watchlist-scroll" data-cursor-list>
             {watchlist.map((symbol) => {
             const quote = quotes[symbol];
             const positive = (quote?.change_pct || 0) >= 0;
-            return (<button key={symbol} className={`watch-row ${selected === symbol ? "active" : ""}`} onClick={() => { setMobileView("chart"); void selectSymbol(symbol); }}>
+            return (<button key={symbol} data-symbol={symbol} className={`watch-row ${selected === symbol ? "active" : ""}`} onClick={() => { setMobileView("chart"); void selectSymbol(symbol); }}>
                   <span className="watch-symbol">{displaySymbol(symbol)}</span>
                   <span className="watch-numbers"><span>{quote ? number(quote.ltp, 2) : "-"}</span><span className={quote ? (positive ? "positive" : "negative") : "dim"}>{quote ? `${positive ? "+" : ""}${number(quote.change_pct, 2)}%` : "…"}</span></span>
                 </button>);
@@ -1358,7 +1337,7 @@ export default function Terminal({ trial = null }) {
         <section className="chart-panel">
           <div className="chart-topline">
             <div><span className="ticker-selected">{displaySymbol(selected)}</span><span className="chart-interval">[{interval}]</span></div>
-            <div className="chart-range">{chartLast !== undefined ? `Last ${number(chartLast)}` : "Last -"}<span>{interval === "1d" ? "Period high" : "High"} {number(chart.hi)}</span><span>{interval === "1d" ? "Period low" : "Low"} {number(chart.lo)}</span></div>
+            <div className="chart-range">{chartLast !== undefined ? `Last ${number(chartLast)}` : "Last -"}<span>Day high {number(selectedQuote?.high)}</span><span>Day low {number(selectedQuote?.low)}</span><span title="Highest and lowest price on this chart">Range {number(chart.lo, 0)}-{number(chart.hi, 0)}</span></div>
           </div>
           <div className="chart-toolbar">
             <span className="section-kicker">Price history</span>
@@ -1367,18 +1346,22 @@ export default function Terminal({ trial = null }) {
               <button className="refresh-chart" onClick={() => void refreshChart()} title="Refresh chart">↻</button>
             </div>
           </div>
-          <div className="chart-viewport" ref={chartViewport}>
+          <div className="chart-viewport">
             <PanelBoundary name="chart">
             <MarketChart
-              candles={safeCandles}
+              bars={safeCandles}
               symbol={selected}
+              name={displaySymbol(selected)}
+              prevClose={selectedQuote?.prev_close}
+              alerts={chartAlerts}
+              onAlert={addChartAlert}
               interval={interval}
               loading={busy}
               livePrice={selectedQuote?.ltp}
             />
             </PanelBoundary>
           </div>
-          <div className="chart-axis"><span>{formatMarketDate(safeCandles[0]?.ts)}</span><span>{safeCandles.length ? `${safeCandles.length} bars, ${interval} interval` : "Waiting for data"}</span><span>{formatMarketDate(safeCandles.at(-1)?.ts)}</span></div>
+          <div className="chart-axis"><span>{formatMarketDate(safeCandles[0]?.t)}</span><span>{safeCandles.length ? `${safeCandles.length} bars, ${interval} interval` : "Waiting for data"}</span><span>{formatMarketDate(safeCandles.at(-1)?.t)}</span></div>
           <div className="indicator-row">
             <span>SMA20 <b>{number(indicators.sma20)}</b></span><span>EMA12 <b>{number(indicators.ema12)}</b></span><span>EMA26 <b>{number(indicators.ema26)}</b></span><span>RSI14 <b>{number(indicators.rsi14)}</b></span>
           </div>
@@ -1404,22 +1387,14 @@ export default function Terminal({ trial = null }) {
         </aside>
       </section>)}
 
-      <div className="ticker-tape" aria-label="Live watchlist ticker">
-        <span className="ticker-label">Watchlist</span>
-        <div className="ticker-items">
-          {cleanSymbols([...watchlist, selected]).map((symbol) => {
-            const quote = quotes[symbol];
-            const positive = (quote?.change_pct || 0) >= 0;
-            return <button key={symbol} onClick={() => void selectSymbol(symbol)}><b>{displaySymbol(symbol)}</b><span>{quote ? number(quote.ltp) : "-"}</span><em className={quote ? (positive ? "positive" : "negative") : "dim"}>{quote ? `${positive ? "+" : ""}${number(quote.change_pct)}%` : "…"}</em></button>;
-        })}
-        </div>
-      </div>
+      <Ticker symbols={tickerSymbols} quotes={quotes} onSelect={(symbol) => { showView("terminal"); void selectSymbol(symbol); }}/>
 
       <form className="command-area" onSubmit={runCommand}>
-        <div className="command-input-line"><span className="prompt">›</span><input ref={commandInput} value={command} onChange={(event) => setCommand(event.target.value)} onKeyDown={handleCommandKey} placeholder="Type a command, like add TCS.NS or ipo, or ask a question" aria-label="Terminal command"/><button type="submit" disabled={!command.trim()}>Run</button></div>
+        <div className="command-input-line"><span className="prompt">›</span><CommandInput inputRef={commandInput} value={command} onChange={(event) => setCommand(event.target.value)} onKeyDown={handleCommandKey} placeholder="Type a command, like add TCS.NS or ipo, or ask a question" aria-label="Terminal command"/><button type="submit" disabled={!command.trim()}>Run</button></div>
         <div className="command-feedback"><span className="feedback-prefix">Output</span><span>{feedback}</span><button type="button" onClick={() => setShowHelp((value) => !value)}>Help</button></div>
       </form>
 
+      <TerminalCursor quotes={quotes} load={api}/>
       <MobileNav view={functionsOpen ? "functions" : deskOpen ? "advisor" : boardOpen ? "board" : mobileView} onView={(view) => { if (view === "board" || view === "advisor" || view === "functions") showView(view); else { showView("terminal"); setMobileView(view); } }} onAsk={() => openAdvisor("chat")}/>
 
       {showHelp && <HelpOverlay onClose={() => setShowHelp(false)}/>}
@@ -1603,6 +1578,9 @@ function HelpOverlay({ onClose }) {
         ["briefing", "Today's pre-planned briefing: market tone, sector heatmap, model picks and your plan"],
         ["ipo", "Open and upcoming IPOs with price bands, dates and subscription"],
         ["board", "Market board: live NSE/BSE indices, Nifty 50 heatmap, breadth, sectors, movers, market depth"],
+        ["ALL [name]", "Live prices for every listed stock, with search, filters and sorting"],
+        ["font tiberius|plex", "Change the font of the terminal theme"],
+        ["chart keys", "Click the chart, then arrows move the crosshair, + and - zoom, End jumps to the latest candle, Shift and drag measures, Delete removes a drawing"],
         ["terminal", "Back to the watchlist, chart and research panels"],
         ["learn [topic] / define <term>", "Open the stock market course: 69 lessons with quizzes and a glossary, e.g. `define vwap`"],
         ["profile", "Save your amount, SIP, horizon and risk so every answer is sized for you (stored in this browser)"],

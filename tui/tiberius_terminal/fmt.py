@@ -125,16 +125,39 @@ def ist_clock(ts: float | None = None, seconds: bool = True) -> str:
     return moment.strftime("%H:%M:%S" if seconds else "%H:%M")
 
 
-def market_session(now: datetime | None = None) -> str:
+_closed_days: dict[str, str] = {}
+
+
+def remember_status(status: dict | None) -> None:
+    if not isinstance(status, dict) or not status.get("date"):
+        return
+    if status.get("day_closed"):
+        _closed_days[status["date"]] = str(status["day_closed"])
+    else:
+        _closed_days.pop(status["date"], None)
+
+
+def market_phase(now: datetime | None = None) -> str:
     moment = (now or ist_now()).astimezone(IST)
-    if moment.weekday() >= 5:
+    if moment.weekday() >= 5 or moment.date().isoformat() in _closed_days:
         return "closed"
     minutes = moment.hour * 60 + moment.minute
-    if 9 * 60 <= minutes < 9 * 60 + 15:
+    if 540 <= minutes < 555:
         return "pre-open"
-    if 9 * 60 + 15 <= minutes < 15 * 60 + 30:
+    if 555 <= minutes < 930:
         return "open"
+    if 930 <= minutes < 945:
+        return "closing-auction"
+    if 950 <= minutes < 960:
+        return "post-close"
     return "closed"
+
+
+def market_session(now: datetime | None = None) -> str:
+    phase = market_phase(now)
+    if phase == "closing-auction":
+        return "open"
+    return phase if phase in ("open", "pre-open") else "closed"
 
 
 def ago(ts: float | None, now: float | None = None) -> str:

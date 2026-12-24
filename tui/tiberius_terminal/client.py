@@ -194,6 +194,9 @@ class ApiClient:
     async def board(self) -> dict:
         return await self._get("market/board", _request_timeout=20.0)
 
+    async def tape(self, since: int = 0) -> dict:
+        return await self._get("market/tape", _request_timeout=30.0, since=since)
+
     async def market_state(self) -> dict:
         return await self._get("ai/market-state", _request_timeout=75.0)
 

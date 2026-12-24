@@ -46,7 +46,7 @@ Your session lasts as long as a website session and is stored only on your compu
 | F4 | tiberius AI chat, with the steps it took while it thinks |
 | F5 | Stock: the full page for a stock (see below) |
 | F6 | Learn: the full stock market course (12 modules, 69 lessons, quizzes) and a searchable glossary of every term |
-| F7 | Functions: TOP stories, morning BRIEF, news TRENDS, company news (CN), COMP compare, BT backtest, PORT portfolio risk, ALRT alerts |
+| F7 | Functions: ALL listed stocks live, TOP stories, morning BRIEF, news TRENDS, company news (CN), COMP compare, BT backtest, PORT portfolio risk, ALRT alerts |
 | x | Explain mode: a plain-English reading on every panel |
 | Ctrl+P | Find anything: views, actions, lessons, terms and stocks |
 | [ ] | Previous / next view |
@@ -91,6 +91,16 @@ Type a function in the function bar (F8 jumps there, Esc leaves it) or in the ma
 | `BT RELIANCE sma 20 50 5y cost 0.1` | Backtest `sma`, `ema`, `rsi`, `breakout`, `macd` or `buyhold` on daily prices with costs, against buy and hold |
 | `PORT`, `PORT ADD HDFCBANK 20 1650`, `PORT DEL HDFCBANK` | Portfolio P&L, weights, sectors, beta, volatility, historical VaR, stress tests, risk contribution, correlation |
 | `ALRT TCS above 4200`, `ALRT ITC move 3`, `ALRT DEL 2` | Alerts checked every 15 seconds while tiberius runs; you get a notification and a bell |
+
+| `ALL`, `ALL gainers`, `ALL tata` | Live prices for every listed stock, by traded value, movers, volume or name |
+
+### Charts
+
+Point at a chart to read the time, open, high, low, close and volume of any bar. Drag to move through history and use the wheel to zoom at the pointer. On the keyboard, `←` `→` move the crosshair, `+` `-` zoom, `0` resets and `k` switches between a line and candles. The last bar moves with every tick.
+
+### Font
+
+`py -m tiberius_terminal font` installs tiberius Mono for your account (rupee sign, chart dots and session meter drawn to fit the grid). On Windows it also adds a ready-made tiberius profile to Windows Terminal. `py -m tiberius_terminal font --remove` undoes both.
 
 Click a headline to open the story in your browser, or a company to open its page. `theme terminal` switches to an all-amber look (`theme classic` switches back); restart to recolour every panel. Holdings, alerts and the theme are saved only on this computer.
 

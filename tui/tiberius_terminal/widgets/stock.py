@@ -12,20 +12,10 @@ from textual.widgets import Static
 from ..explain import pivot_reading, render_summary, term_text
 from ..fmt import (CYAN, DIM, DOWN, FLASH, GOLD, IST, MUTED, PAPER, UP, WHITE, big_money, compact, display_symbol, ist_clock, num,
                    pct_of_range, range_bar, signed, to_float, tone)
-from ..plot import line_chart, volume_bars
+from .price_chart import PriceChart, candle_ts
 
 RANGES = [("1", "1D", "1m", 1), ("2", "5D", "5m", 5), ("3", "1M", "1h", 31), ("4", "6M", "1d", 183), ("5", "1Y", "1d", 365),
           ("6", "5Y", "1w", 0)]
-
-
-def candle_ts(candle: dict) -> float:
-    ts = candle.get("ts")
-    if isinstance(ts, (int, float)):
-        return float(ts)
-    try:
-        return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return 0.0
 
 
 def window(candles: list[dict], label: str, days: int) -> list[dict]:
@@ -381,6 +371,9 @@ class StockView(Vertical, can_focus=True):
     BINDINGS = [Binding(key, f"range('{label}')", label, show=False) for key, label, _, _ in RANGES] + [
         Binding("w", "act('watch')", "Watch"), Binding("a", "act('ask')", "Ask AI"), Binding("c", "act('chart')", "Chart"),
         Binding("r", "act('refresh')", "Refresh"), Binding("comma", "act('prev')", "Prev stock", show=False),
+        Binding("left", "chart('left')", show=False), Binding("right", "chart('right')", show=False),
+        Binding("plus,equals_sign", "chart('in')", show=False), Binding("minus", "chart('out')", show=False),
+        Binding("0", "chart('reset')", show=False), Binding("k", "chart('candles')", "Candles"),
         Binding("full_stop", "act('next')", "Next stock", show=False), Binding("v", "act('compare')", "Vs peers", show=False)]
 
     class Action(Message):
@@ -414,7 +407,7 @@ class StockView(Vertical, can_focus=True):
             with Vertical(id="stock-center") as center:
                 center.border_title = "CHART"
                 yield Static("", id="stock-ranges")
-                yield Static("", id="stock-chart")
+                yield PriceChart(x_labels, id="stock-chart")
                 yield Static("", id="stock-tech")
             with VerticalScroll(id="stock-right") as right:
                 right.border_title = "COMPANY"
@@ -456,6 +449,7 @@ class StockView(Vertical, can_focus=True):
             return
         self.quote = {**(self.quote or {}), **{k: v for k, v in quote.items() if v is not None}}
         self._render_head()
+        self.query_one(PriceChart).push(quote)
         self.query_one("#stock-quote", Static).update(render_quote(self.detail, self.quote))
         now = time.time()
         if self.has_class("narrow"):
@@ -491,29 +485,20 @@ class StockView(Vertical, can_focus=True):
         self.query_one("#stock-ranges", Static).update(text)
 
     def _render_chart(self) -> None:
-        widget = self.query_one("#stock-chart", Static)
         days = next(d for _, label, _, d in RANGES if label == self.range_label)
         rows = window(self.candles, self.range_label, days)
-        width = self._width("#stock-chart")
-        height = max(4, widget.size.height - 3)
-        if not rows:
-            widget.update(Text("Loading the chart…" if not self.candles else "No trades in this range yet", style=MUTED))
-            return
-        closes = [float(c["close"]) for c in rows]
         q = self.quote or self.detail.get("quote") or {}
-        ref = to_float(q.get("prev_close")) if self.range_label == "1D" else closes[0]
-        lines = line_chart(closes, width, height, ref=ref, xlabels=x_labels(rows, self.range_label))
-        vols = [float(c.get("volume") or 0) for c in rows]
-        ups = [True] + [closes[i] >= closes[i - 1] for i in range(1, len(closes))]
-        change = (closes[-1] / ref - 1) * 100 if ref else None
-        caption = Text(no_wrap=True, overflow="ellipsis")
-        caption.append(f"{self.range_label} ", style=f"bold {GOLD}")
-        caption.append(f"{signed(change, 2, '%')}  ", style=tone(change))
-        caption.append(f"H {num(max(c.get('high') or c['close'] for c in rows))}  L {num(min(c.get('low') or c['close'] for c in rows))}",
-                       style=MUTED)
-        if self.range_label == "1D" and ref:
-            caption.append(f"  ┄ PC {num(ref)}", style=DIM)
-        widget.update(Group(caption, *lines, volume_bars(vols, ups, width)))
+        ref = to_float(q.get("prev_close")) if self.range_label == "1D" else to_float(rows[0]["close"]) if rows else None
+        self.query_one(PriceChart).set_rows(rows, key=f"{self.symbol}:{self.range_label}", interval=self.interval(), label=self.range_label, ref=ref,
+                                            ref_name="PC" if self.range_label == "1D" else "",
+                                            empty="No trades in this range yet" if self.candles else "Loading the chart…")
+        if self.quote:
+            self.query_one(PriceChart).push(self.quote)
+
+    def action_chart(self, action: str) -> None:
+        chart = self.query_one(PriceChart)
+        {"left": lambda: chart.action_cursor(-1), "right": lambda: chart.action_cursor(1), "in": lambda: chart.action_zoom(0.7),
+         "out": lambda: chart.action_zoom(1.4), "reset": chart.action_reset, "candles": chart.action_candles}[action]()
 
     def render_all(self) -> None:
         self._render_head()

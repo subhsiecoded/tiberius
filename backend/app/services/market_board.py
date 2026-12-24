@@ -6,12 +6,12 @@ import io
 import json
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import httpx
 
 from app.services import market_data
-from app.services import live_quotes
+from app.services import live_quotes, market_tape, session_clock
 from app.services.cache import get_cached_quote, publish_quote
 from app.services.memory_store import store
 from app.services.nse_universe import _HEADERS as NSE_HEADERS
@@ -19,7 +19,6 @@ from app.services.upstox import feed as upstox_feed
 from app.services.watch_registry import registry
 
 logger = logging.getLogger("tiberius.board")
-IST = timezone(timedelta(hours=5, minutes=30))
 
 HEADLINE = [("Nifty 50", "^NSEI"), ("Sensex", "^BSESN"), ("Nifty Bank", "^NSEBANK"), ("Fin Service", "^CNXFIN"),
             ("Midcap 50", "^NSEMDCP50"), ("Bankex", "^BSEBANKEX"), ("India VIX", "^INDIAVIX")]
@@ -40,7 +39,7 @@ FALLBACK_NIFTY50 = [
     ("HDFCLIFE", "Financial Services"), ("HINDALCO", "Metals & Mining"), ("HINDUNILVR", "FMCG"),
     ("ICICIBANK", "Financial Services"), ("INDIGO", "Services"), ("INFY", "Information Technology"), ("ITC", "FMCG"),
     ("JIOFIN", "Financial Services"), ("JSWSTEEL", "Metals & Mining"), ("KOTAKBANK", "Financial Services"),
-    ("LT", "Construction"), ("MARUTI", "Automobile"), ("MAXHEALTH", "Healthcare"), ("NESTLEIND", "FMCG"),
+    ("LT", "Construction"), ("M&M", "Automobile"), ("MARUTI", "Automobile"), ("MAXHEALTH", "Healthcare"), ("NESTLEIND", "FMCG"),
     ("NTPC", "Power"), ("ONGC", "Oil Gas & Fuels"), ("POWERGRID", "Power"), ("RELIANCE", "Oil Gas & Fuels"),
     ("SBILIFE", "Financial Services"), ("SBIN", "Financial Services"), ("SHRIRAMFIN", "Financial Services"),
     ("SUNPHARMA", "Healthcare"), ("TATACONSUM", "FMCG"), ("TMPV", "Automobile"), ("TATASTEEL", "Metals & Mining"),
@@ -53,7 +52,7 @@ _board_cache: dict = {"at": 0.0, "payload": None}
 
 
 def _symbol_ok(base: str) -> bool:
-    return base.replace("-", "").isalnum()
+    return base.replace("-", "").replace("&", "").isalnum()
 
 
 async def refresh_constituents(client: httpx.AsyncClient | None = None) -> None:
@@ -102,29 +101,30 @@ def _quote(symbol: str, live: dict | None = None) -> dict | None:
 
 
 def market_status(now: datetime | None = None) -> dict:
+    status = session_clock.describe(now)
     segments = upstox_feed.state.segment_status if upstox_feed.state.connected else {}
-    status = segments.get("NSE_EQ")
-    if status:
-        label = {"PRE_OPEN_START": "Pre-open", "PRE_OPEN_END": "Pre-open ended", "NORMAL_OPEN": "Open",
-                 "NORMAL_CLOSE": "Closed", "CLOSING_START": "Closing session", "CLOSING_END": "Closed"}.get(status, status)
-        return {"label": label, "open": status == "NORMAL_OPEN", "source": "exchange"}
-    now = (now or datetime.now(IST)).astimezone(IST)
-    minutes = now.hour * 60 + now.minute
-    if now.weekday() >= 5:
-        label, is_open = "Closed (weekend)", False
-    elif 9 * 60 <= minutes < 9 * 60 + 15:
-        label, is_open = "Pre-open", False
-    elif 9 * 60 + 15 <= minutes < 15 * 60 + 30:
-        label, is_open = "Open", True
-    else:
-        label, is_open = "Closed", False
-    return {"label": label, "open": is_open, "source": "clock (exchange holidays not included)"}
+    reported = segments.get("NSE_EQ")
+    if not reported:
+        return status
+    label, is_open, phase = {
+        "PRE_OPEN_START": ("Pre-open", False, "pre-open"), "PRE_OPEN_END": ("Pre-open ended", False, "pre-open"),
+        "NORMAL_OPEN": ("Open", True, "open"), "NORMAL_CLOSE": ("Closed", False, "closed"),
+        "CLOSING_START": ("Post-close session", False, "post-close"), "CLOSING_END": ("Closed", False, "closed"),
+    }.get(reported, (reported, False, status["phase"]))
+    if phase in ("open", "closed") and session_clock.phase(now) == "closing-auction":
+        label, is_open, phase = "Closing auction", True, "closing-auction"
+    status.update(label=label, open=is_open, phase=phase, source="exchange")
+    if is_open:
+        status.pop("next_open", None)
+        status.pop("day_closed", None)
+    return status
 
 
 def _status_with_trades() -> dict:
     status = market_status()
     if status.get("open") and status.get("source") != "exchange" and live_quotes.quiet_session():
-        return {"label": "Closed (no trades today - exchange holiday?)", "open": False, "source": "exchange quotes"}
+        return {**status, "label": "Closed (no trades today - exchange holiday?)", "open": False, "phase": "closed",
+                "day_closed": "no trades today", "source": "exchange quotes"}
     return status
 
 
@@ -137,6 +137,8 @@ def _row(label: str, symbol: str, q: dict | None) -> dict | None:
 
 
 def _whole_market_breadth() -> dict | None:
+    if (live := market_tape.tape.breadth()) is not None:
+        return live
     raw = store.get("india-screener:advisor:EQ")
     if not raw:
         return None
@@ -166,6 +168,7 @@ def feed_health() -> dict:
 async def build_board() -> dict:
     if _board_cache["payload"] and time.time() - _board_cache["at"] < 0.75:
         return _board_cache["payload"]
+    session_clock.ensure_holidays()
     await refresh_constituents()
     members = constituents()
     symbols = [s for _, s in HEADLINE + SECTORS + GLOBAL] + [m["symbol"] for m in members]

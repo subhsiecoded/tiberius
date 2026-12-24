@@ -26,6 +26,11 @@ class PubSub:
 
     def publish(self, channel: str, message: str) -> None:
         for queue in self._channels.get(channel, ()):
+            if queue.full():
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
             queue.put_nowait(message)
 
 

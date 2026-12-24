@@ -44,7 +44,7 @@ const SEGMENT_NAMES = { NSE_EQ: "NSE equity", BSE_EQ: "BSE equity", NSE_INDEX: "
 function IndexCard({ row, flash, open }) {
     const hasRange = Number.isFinite(Number(row.high)) && Number.isFinite(Number(row.low)) && Number(row.high) > Number(row.low);
     const position = hasRange ? Math.max(0, Math.min(100, ((row.ltp - row.low) / (row.high - row.low)) * 100)) : null;
-    return <article className="index-card">
+    return <article className="index-card" data-symbol={row.symbol}>
       <header><span>{row.label}</span>{row.live && open && <em className="live-pill">Live</em>}</header>
       <strong key={`${row.symbol}-${row.ltp}`} className={flash ? `flash-${flash}` : ""}>{fmt(row.ltp)}</strong>
       <span className={tone(row.change_pct)}>{row.change != null ? `${row.change > 0 ? "+" : ""}${fmt(row.change)}` : ""} {pct(row.change_pct)}</span>
@@ -84,7 +84,7 @@ function MoverTable({ title, rows, onSelect, selected, turnover }) {
     return <section className="board-panel">
       <h3>{title}</h3>
       {rows.length ? <table className="mover-table"><tbody>
-        {rows.map((r) => <tr key={r.symbol} className={r.symbol === selected ? "selected" : ""} onClick={() => onSelect(r.symbol)}>
+        {rows.map((r) => <tr key={r.symbol} data-symbol={r.symbol} className={r.symbol === selected ? "selected" : ""} onClick={() => onSelect(r.symbol)}>
           <th scope="row">{short(r.symbol)}</th><td>{fmt(r.ltp)}</td><td className={tone(r.change_pct)}>{turnover ? compact(r.turnover) : pct(r.change_pct)}</td>
         </tr>)}
       </tbody></table> : <p className="board-empty">Waiting for prices.</p>}
@@ -130,7 +130,7 @@ function FeedHealth({ feed, refreshMs }) {
     return <dl className="feed-list">
       <div><dt>Source</dt><dd><span className={`status-dot ${feed.connected ? "live" : "reconnecting"}`}/> {feed.label}</dd></div>
       <div><dt>Feed latency</dt><dd>{feed.latency_ms?.p50 != null ? `${feed.latency_ms.p50} ms median, ${feed.latency_ms.p95} ms p95` : "measuring…"}</dd></div>
-      <div><dt>Throughput</dt><dd>{feed.ticks_per_second} ticks/s across {feed.subscribed} instruments</dd></div>
+      <div><dt>Throughput</dt><dd>{feed.ticks_per_second} ticks/s across {Number(feed.subscribed || 0).toLocaleString("en-IN")} instruments{feed.with_depth ? `, ${feed.with_depth} with depth` : ""}</dd></div>
       {segments.map(([key, value]) => <div key={key}><dt>{SEGMENT_NAMES[key]}</dt><dd>{SEGMENT_LABELS[value] || value}</dd></div>)}
       {feed.error && !feed.connected && <p className="negative">{feed.error}</p>}
     </dl>;
@@ -217,7 +217,7 @@ export default function MarketBoard({ load, selected, selectedQuote, onSelect, o
             style={{ flexGrow: group.tiles.length, flexBasis: `${Math.min(group.tiles.length, 6) * 102}px` }}>
             <div className="heat-group-head"><span>{group.industry}</span><em className={tone(group.avg_change_pct)}>{pct(group.avg_change_pct)}</em></div>
             <div className="heat-tiles">
-              {group.tiles.map((t) => <button type="button" key={`${t.symbol}-${t.ltp}`}
+              {group.tiles.map((t) => <button type="button" data-symbol={t.symbol} key={`${t.symbol}-${t.ltp}`}
                 className={`heat-tile ${flash[t.symbol] ? `flash-${flash[t.symbol]}` : ""} ${t.symbol === selected ? "selected" : ""}`}
                 style={{ background: heat(t.change_pct) }} onClick={() => onSelect(t.symbol)}
                 title={`${t.name}: ₹${fmt(t.ltp)} (${pct(t.change_pct)})`}>

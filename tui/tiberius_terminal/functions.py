@@ -10,13 +10,14 @@ FUNCTIONS = [
     ("BT", "Backtest", "Charts", "BT RELIANCE sma 20 50 5y", "Test a rule on daily prices with costs, against buy and hold."),
     ("PORT", "Portfolio", "Portfolio", "PORT", "Holdings P&L, weights, sectors, beta, volatility, VaR, stress tests, risk contribution."),
     ("ALRT", "Alerts", "Portfolio", "ALRT RELIANCE above 1500", "Price and move alerts while tiberius is running."),
+    ("ALL", "All stocks", "Markets", "ALL gainers", "Every listed stock with live prices. Add gainers, losers, volume or part of a name."),
     ("FUNC", "All functions", "Help", "FUNC", "This list."),
 ]
 CODES = [f[0] for f in FUNCTIONS]
 ALIASES = {"TOP": "TOP", "N": "TOP", "HEADLINES": "TOP", "BRIEF": "BRIEF", "AM": "BRIEF", "MORNING": "BRIEF",
            "TRENDS": "TRENDS", "TREND": "TRENDS", "NT": "TRENDS", "CN": "CN", "COMP": "COMP", "COMPARE": "COMP", "VS": "COMP",
            "BT": "BT", "BACKTEST": "BT", "PORT": "PORT", "PORTFOLIO": "PORT", "PF": "PORT", "ALRT": "ALRT", "ALERT": "ALRT",
-           "ALERTS": "ALRT", "FUNC": "FUNC", "FUNCTIONS": "FUNC", "MENU": "FUNC"}
+           "ALERTS": "ALRT", "ALL": "ALL", "TAPE": "ALL", "STOCKS": "ALL", "FUNC": "FUNC", "FUNCTIONS": "FUNC", "MENU": "FUNC"}
 INDEX_NAMES = {"NIFTY": "^NSEI", "NIFTY50": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN", "NIFTYIT": "^CNXIT",
                "VIX": "^INDIAVIX", "INDIAVIX": "^INDIAVIX"}
 RANGES = {"6m", "1y", "2y", "5y", "10y"}

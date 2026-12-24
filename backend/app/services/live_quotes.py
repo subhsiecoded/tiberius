@@ -4,19 +4,18 @@ import asyncio
 import logging
 import time
 from collections import deque
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import httpx
 
 from app.config import get_settings
-from app.services import branding, market_data
+from app.services import branding, market_data, session_clock
 from app.services.cache import get_cached_quote, publish_quote
 from app.services.upstox import instruments
 
 logger = logging.getLogger("tiberius.live")
 
 QUOTES_URL = "https://api.upstox.com/v2/market-quote/quotes"
-IST = timezone(timedelta(hours=5, minutes=30))
 MAX_KEYS = 500
 BUDGET_30MIN = 1700
 _cache: dict[str, tuple[float, dict]] = {}
@@ -28,15 +27,7 @@ _state = {"newest_trade": 0.0, "backoff_until": 0.0, "resolver_task": None, "las
 
 
 def session(now: datetime | None = None) -> str:
-    now = (now or datetime.now(IST)).astimezone(IST)
-    if now.weekday() >= 5:
-        return "closed"
-    minutes = now.hour * 60 + now.minute
-    if 9 * 60 <= minutes < 9 * 60 + 15:
-        return "pre-open"
-    if 9 * 60 + 15 <= minutes < 15 * 60 + 40:
-        return "open"
-    return "closed"
+    return session_clock.session(now)
 
 
 def quiet_session() -> bool:
@@ -72,7 +63,7 @@ def key_for(symbol: str) -> str | None:
     if symbol in _isin_keys:
         return _isin_keys[symbol]
     resolver = instruments.current()
-    if resolver and symbol.endswith(".NS"):
+    if resolver and symbol.endswith((".NS", ".BO")):
         return resolver.key_for(symbol)
     return None
 
@@ -239,8 +230,9 @@ async def _refresh(stale: list[str], now: float, max_age: float) -> None:
     stamp = time.time()
     for s, q in fresh.items():
         q.setdefault("ts", stamp)
+        if publish_quote(q, ttl_seconds=max(15, int(max_age * 4))) is False:
+            q = get_cached_quote(s) or q
         _cache[s] = (stamp, q)
-        publish_quote(q, ttl_seconds=max(15, int(max_age * 4)))
     for s in wanted:
         if s not in fresh and s in _cache:
             _cache[s] = (stamp - max_age / 2, _cache[s][1])

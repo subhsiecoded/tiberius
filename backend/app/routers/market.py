@@ -63,6 +63,20 @@ async def get_quotes_batch(
     return [Quote(**out[s]) for s in wanted if s in out]
 
 
+@router.get("/tape")
+@limiter.limit("240/minute")
+async def get_market_tape(
+    request: Request,
+    since: int = Query(0, ge=0, le=100_000_000_000_000, description="Send back the seq from the last reply to get changes only"),
+) -> dict:
+    from app.services.market_tape import tape
+
+    await tape.ensure()
+    if not tape.rows:
+        raise HTTPException(status_code=503, detail="Whole-market prices are not available right now - try again shortly")
+    return tape.delta(since)
+
+
 @router.get("/quote/{symbol}/staleness")
 async def get_quote_staleness(symbol: str) -> dict:
     return get_staleness(symbol.upper())

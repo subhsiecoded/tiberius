@@ -73,13 +73,14 @@ def test_board_prefers_live_exchange_ticks(monkeypatch):
         upstox_feed.state.segment_status = {}
     nifty = board["headline"][0]
     assert nifty["ltp"] == 25123.45 and nifty["live"] is True
-    assert board["market_status"] == {"label": "Open", "open": True, "source": "exchange"}
+    assert {k: board["market_status"][k] for k in ("label", "open", "phase", "source")} == {
+        "label": "Open", "open": True, "phase": "open", "source": "exchange"}
     assert board["feed"]["provider"] == "exchange" and board["feed"]["connected"]
 
 
 def test_market_status_from_the_clock():
     from datetime import datetime
-    ist = market_board.IST
+    ist = market_board.session_clock.IST
     assert market_board.market_status(datetime(2026, 12, 7, 10, 0, tzinfo=ist))["label"] == "Open"
     assert market_board.market_status(datetime(2026, 12, 7, 9, 5, tzinfo=ist))["label"] == "Pre-open"
     assert market_board.market_status(datetime(2026, 12, 5, 11, 0, tzinfo=ist))["label"] == "Closed (weekend)"
@@ -109,7 +110,7 @@ def test_reads_nse_official_constituent_list(monkeypatch):
     market_board._constituents.update(rows=None, at=0.0, source="fallback")
     asyncio.run(market_board.refresh_constituents(Client()))
     rows = market_board.constituents()
-    assert market_board._constituents["source"] == "NSE" and len(rows) == 49
+    assert market_board._constituents["source"] == "NSE" and len(rows) == 50
     assert rows[0] == {"symbol": "SYM0.NS", "name": "Company 0 Ltd.", "industry": "Industry 0"}
-    assert rows[-1]["symbol"] == "BAJAJ-AUTO.NS"
+    assert [r["symbol"] for r in rows[-2:]] == ["M&M.NS", "BAJAJ-AUTO.NS"]
     market_board._constituents.update(rows=None, at=0.0, source="fallback")

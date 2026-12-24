@@ -135,6 +135,7 @@ MODEL_STATUS = {"updated_at": NOW, "horizons": {
 
 class FakeSite:
     def __init__(self):
+        self.tape_calls: list[int] = []
         self.research: list = []
         self.port = _free_port()
         self.requested = 0
@@ -211,6 +212,16 @@ class FakeSite:
             return JSONResponse(STATE)
         if path == "ai/advisor":
             return JSONResponse(advisor(q.get("horizon", "intraday")))
+        if path == "market/tape":
+            since = int(q.get("since", 0))
+            self.tape_calls.append(since)
+            rows = [["RELIANCE.NS", 1340.5, 0.8, 9_000_000, NOW], ["TCS.NS", 4180.0, -1.2, 2_000_000, NOW], ["M&M.NS", 3450.0, 2.4, 3_000_000, NOW],
+                    ["ONLYBSE.BO", 52.0, 4.0, 900, NOW]]
+            names = {"RELIANCE.NS": ["Reliance Industries", "NSE", "EQ"], "TCS.NS": ["Tata Consultancy Services", "NSE", "EQ"],
+                     "M&M.NS": ["Mahindra & Mahindra", "NSE", "EQ"], "ONLYBSE.BO": ["Only BSE Limited", "BSE", "X"]}
+            return JSONResponse({"seq": 1000 + len(self.tape_calls), "full": not since, "rows": rows if not since else [], "source": "exchange",
+                                 "stats": {"advancers": 2, "decliners": 1, "unchanged": 0, "total": 3}, "refresh_ms": 5000,
+                                 **({} if since else {"names": names})})
         if path == "market/quotes":
             return JSONResponse([quote(s, i) for i, s in enumerate(q.get("symbols", "").split(",")) if s])
         if path.startswith("market/quote/"):

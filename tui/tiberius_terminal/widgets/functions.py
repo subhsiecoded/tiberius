@@ -57,6 +57,30 @@ def table(*cols: str, wide: bool = False) -> Table:
     return t
 
 
+def render_tape(tape, args: list[str], limit: int = 120) -> Group:
+    rows, order = tape.find(args)
+    stats = tape.stats
+    head = Text()
+    head.append(f"{len(rows):,} of {len(tape.rows):,} stocks", style=PAPER)
+    if stats.get("total"):
+        head.append(f"   {stats['advancers']:,} up", style=UP)
+        head.append(f"  {stats['decliners']:,} down", style=DOWN)
+        head.append(f"  {stats['unchanged']:,} flat on NSE", style=MUTED)
+    head.append(f"   {'exchange prices' if tape.source == 'exchange' else 'market prices, slower'}", style=MUTED)
+    label = {"value": "by traded value", "gainers": "top gainers", "losers": "top losers", "volume": "by volume"}[order]
+    head.append(f"   {label}", style=GOLD)
+    t = table("Symbol", "Company")
+    for name in ("Last", "Change", "Volume", "Value (cr)"):
+        t.add_column(name, justify="right", no_wrap=True)
+    for symbol, ltp, pct, volume, _ in rows[:limit]:
+        meta = Style(color=GOLD, bold=True, meta={"symbol": symbol})
+        t.add_row(Text(display_symbol(symbol) + (" BSE" if symbol.endswith(".BO") else ""), style=meta), Text(tape.name(symbol)[:38], style=SECONDARY),
+                  Text(num(ltp), style=WHITE), Text(signed(pct), style=color(pct)), Text(f"{volume or 0:,}", style=PAPER),
+                  Text(f"{ltp * (volume or 0) / 1e7:,.1f}", style=MUTED))
+    note = Text(f"Showing the first {limit}. Narrow it with a name, for example ALL tata." if len(rows) > limit else "Click a symbol to open it.", style=DIM)
+    return Group(head, Text(""), t, note)
+
+
 def story(item: dict) -> Group:
     title = Text(item["title"], style=Style(color=WHITE, bold=True, link=item.get("url"), meta={"url": item.get("url")}))
     parts = [title]

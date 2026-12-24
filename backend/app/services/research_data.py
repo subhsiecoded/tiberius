@@ -526,7 +526,7 @@ def session_on(day: date, holidays: list[dict]) -> dict:
         return {"date": day.isoformat(), "open": False, "why": "weekend"}
     if hol:
         return {"date": day.isoformat(), "open": False, "why": hol.get("name") or "exchange holiday"}
-    return {"date": day.isoformat(), "open": True, "why": "regular session 09:15-15:30 IST (pre-open 09:00-09:08)"}
+    return {"date": day.isoformat(), "open": True, "why": "continuous trading 09:15-15:30 IST, then a closing auction to 15:45 for stocks with derivatives"}
 
 
 async def news_headlines(query: str, limit: int = 8) -> list[dict]:

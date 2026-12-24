@@ -63,6 +63,7 @@ async def lifespan(app: FastAPI):
                     "Run the feed on one always-on server (see deploy/mumbai).")
     if settings.upstox_access_token and live_feed:
         from app.services.cache import publish_quote as _publish
+        from app.services import market_tape
         from app.services.market_board import board_symbols
         from app.services.upstox import feed as upstox_feed
 
@@ -70,7 +71,9 @@ async def lifespan(app: FastAPI):
             _publish(tick, ttl_seconds=max(settings.quote_cache_ttl_seconds, 120))
 
         background_tasks.append(asyncio.create_task(upstox_feed.stream(
-            settings.upstox_access_token, lambda: registry.active_symbols() | board_symbols(), on_exchange_tick)))
+            settings.upstox_access_token, lambda: registry.active_symbols() | board_symbols(), on_exchange_tick,
+            get_light=market_tape.tape.stream_keys, on_light=market_tape.tape.on_light_tick)))
+        background_tasks.append(asyncio.create_task(market_tape.run()))
         logger.info("Live exchange stream enabled (NSE + BSE ticks with market depth)")
     if settings.finnhub_api_key:
         from app.services import finnhub_client

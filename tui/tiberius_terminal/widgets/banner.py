@@ -2,7 +2,7 @@ from rich.text import Text
 from textual.reactive import reactive
 from textual.widgets import Static
 
-from ..fmt import DIM, DOWN, GOLD, MUTED, PAPER, UP, WHITE, ist_clock, ist_now, market_session, num, signed, tone
+from ..fmt import DIM, DOWN, GOLD, MUTED, PAPER, UP, WHITE, ist_clock, ist_now, market_phase, market_session, num, signed, tone
 
 _STATUS = {
     "connecting": (MUTED, "connecting"),
@@ -23,7 +23,9 @@ def session_progress(width: int = 10) -> tuple[str, str]:
     now = ist_now()
     minutes = now.hour * 60 + now.minute + now.second / 60
     start, end = 9 * 60 + 15, 15 * 60 + 30
-    if market_session(now) != "open":
+    if market_phase(now) == "closing-auction":
+        return "▰" * width, "closing auction"
+    if market_phase(now) != "open":
         return "", ""
     done = (minutes - start) / (end - start)
     filled = round(done * width)

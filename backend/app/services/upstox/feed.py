@@ -18,6 +18,7 @@ logger = logging.getLogger("tiberius.upstox.feed")
 AUTHORIZE_URL = "https://api.upstox.com/v3/feed/market-data-feed/authorize"
 RESYNC_SECONDS = 2.0
 MAX_KEYS = 1500
+MAX_COMBINED_KEYS = 2000
 TOKEN_REJECTED_BACKOFF = 300.0
 REFUSED_BACKOFF = 120.0
 TOO_MANY_CONNECTIONS = ("The exchange refused the feed connection (HTTP 403). This usually means more than 2 feed "
@@ -32,6 +33,7 @@ class FeedState:
         self.connected_since: float | None = None
         self.last_message_at: float | None = None
         self.subscribed: dict[str, str] = {}
+        self.light = 0
         self.unresolved: set[str] = set()
         self.segment_status: dict[str, str] = {}
         self.error: str | None = None
@@ -54,7 +56,7 @@ class FeedState:
         return {
             "provider": "exchange", "connected": self.connected,
             "connected_for_s": round(now - self.connected_since) if self.connected and self.connected_since else None,
-            "subscribed": len(self.subscribed), "unresolved": sorted(self.unresolved)[:20],
+            "subscribed": len(self.subscribed) + self.light, "with_depth": len(self.subscribed), "unresolved": sorted(self.unresolved)[:20],
             "ticks_per_second": round(recent / 10, 1),
             "last_message_age_s": round(now - self.last_message_at, 1) if self.last_message_at else None,
             "latency_ms": {"p50": pct(0.5), "p95": pct(0.95), "samples": len(lat)},
@@ -152,15 +154,15 @@ def _http_status(exc: Exception) -> int | None:
     return value if isinstance(value, int) else None
 
 
-def _request(method: str, keys: list[str]) -> bytes:
+def _request(method: str, keys: list[str], mode: str = "full") -> bytes:
     body = {"guid": uuid.uuid4().hex[:20], "method": method, "data": {"instrumentKeys": keys}}
-    if method == "sub":
-        body["data"]["mode"] = "full"
+    if method in ("sub", "change_mode"):
+        body["data"]["mode"] = mode
     return json.dumps(body).encode("utf-8")
 
 
 async def stream(token: str, get_symbols, on_tick, *, client: httpx.AsyncClient | None = None, connect=None,
-                 load_resolver=instruments.load) -> None:
+                 load_resolver=instruments.load, get_light=None, on_light=None) -> None:
     if connect is None:
         import websockets
         connect = websockets.connect
@@ -177,6 +179,7 @@ async def stream(token: str, get_symbols, on_tick, *, client: httpx.AsyncClient 
                     logger.info("Live exchange stream connected (%d instruments resolvable)", resolver.size)
                     backoff = 2.0
                     by_key: dict[str, str] = {}
+                    light: dict[str, str] = {}
 
                     async def resync() -> None:
                         while True:
@@ -189,14 +192,29 @@ async def stream(token: str, get_symbols, on_tick, *, client: httpx.AsyncClient 
                                         wanted[key] = symbol.upper()
                                 elif symbol.endswith((".NS", ".BO")) or symbol.startswith("^"):
                                     unresolved.add(symbol)
-                            add = [k for k in wanted if k not in by_key]
-                            drop = [k for k in by_key if k not in wanted]
-                            for start in range(0, len(add), 100):
-                                await ws.send(_request("sub", add[start:start + 100]))
-                            if drop:
-                                await ws.send(_request("unsub", drop))
+                            thin: dict[str, str] = {}
+                            for key, symbol in (get_light() if get_light else {}).items():
+                                if len(wanted) + len(thin) >= MAX_COMBINED_KEYS:
+                                    break
+                                if key not in wanted:
+                                    thin[key] = symbol
+                            drop = [k for k in (*by_key, *light) if k not in wanted and k not in thin]
+                            for start in range(0, len(drop), 500):
+                                await ws.send(_request("unsub", drop[start:start + 500]))
+                            for method, mode, keys in (
+                                ("change_mode", "ltpc", [k for k in thin if k in by_key]),
+                                ("change_mode", "full", [k for k in wanted if k in light]),
+                                ("sub", "full", [k for k in wanted if k not in by_key and k not in light]),
+                                ("sub", "ltpc", [k for k in thin if k not in by_key and k not in light]),
+                            ):
+                                size = 100 if mode == "full" else 500
+                                for start in range(0, len(keys), size):
+                                    await ws.send(_request(method, keys[start:start + size], mode))
                             by_key.clear()
                             by_key.update(wanted)
+                            light.clear()
+                            light.update(thin)
+                            state.light = len(thin)
                             state.subscribed = {sym: key for key, sym in wanted.items()}
                             state.unresolved = unresolved
                             await asyncio.sleep(RESYNC_SECONDS)
@@ -217,6 +235,11 @@ async def stream(token: str, get_symbols, on_tick, *, client: httpx.AsyncClient 
                             if message["current_ts"]:
                                 state.record_latency(received_ms - message["current_ts"])
                             for key, feed in message["feeds"].items():
+                                if key in light:
+                                    if feed and on_light:
+                                        on_light(light[key], feed)
+                                        state.record_tick(received_ms / 1000)
+                                    continue
                                 symbol = by_key.get(key) or resolver.symbol_for(key)
                                 if not symbol or not feed:
                                     continue

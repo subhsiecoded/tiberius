@@ -585,7 +585,8 @@ async def calendar(q: nlu.Query, trace: list[dict], rs: Reasoning) -> tuple[str,
                                              "The holiday list didn't load, so I can only check weekends. ") + f"{when}: {s['why']}.")
     upcoming = [h for h in holidays if h.get("date") and h["date"] >= now.date().isoformat() and h.get("type") == "TRADING_HOLIDAY"][:6]
     parts = [f"## {when} ({day.strftime('%a %d %b')}): market {'open' if s['open'] else 'closed'}\n" +
-             ("Equity trades **09:15-15:30 IST**, with a pre-open auction 09:00-09:08 and a closing session to 16:00. "
+             ("Equity trades **09:15-15:30 IST** after a pre-open auction from 09:00. Stocks with derivatives then set their closing price "
+              "in an auction from 15:30 to 15:45, and a post-close session runs 15:50-16:00. Most F&O contracts trade to 15:45. "
               "Currency derivatives run to 17:00 and MCX commodities to 23:30." if s["open"] else f"Reason: {s['why']}.")]
     if upcoming:
         parts.append("## Next trading holidays\n" + table(["Date", "Holiday"], [[datetime.fromisoformat(h["date"]).strftime("%a %d %b %Y"), h.get("name") or "-"] for h in upcoming]))

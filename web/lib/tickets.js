@@ -9,7 +9,7 @@ function base64url(input) {
     return Buffer.from(input, "utf8").toString("base64url");
 }
 
-export function createWebSocketTicket() {
+export function createWebSocketTicket({ market = false } = {}) {
     const secret = process.env.TERMINAL_WS_SECRET;
     if (!secret)
         return null;
@@ -21,6 +21,7 @@ export function createWebSocketTicket() {
         aud: WS_TICKET_AUDIENCE,
         iss: WS_TICKET_ISSUER,
         jti: randomBytes(16).toString("base64url"),
+        ...(market ? { market: true } : {}),
         iat: now,
         nbf: now - 5,
         exp: now + TICKET_SECONDS

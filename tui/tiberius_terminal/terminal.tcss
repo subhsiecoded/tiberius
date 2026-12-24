@@ -75,7 +75,7 @@ DataTable > .datatable--cursor {
 }
 
 DataTable > .datatable--hover {
-    background: #161616;
+    background: #2a1a00;
 }
 
 .section-title {

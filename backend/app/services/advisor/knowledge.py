@@ -217,7 +217,7 @@ TOPICS: dict[str, dict] = {
     },
     "settlement and timings": {
         "keys": ["t+1", "t+0", "settlement", "market timings", "market hours", "trading hours", "pre-open", "pre open", "closing session", "muhurat"],
-        "text": "**Indian market hours:** pre-open auction 09:00-09:08, normal trading **09:15-15:30 IST**, closing session to 16:00; currency derivatives to 17:00 and MCX commodities till late evening. Equity trades settle **T+1** - shares bought today reach your demat the next working day, and sale proceeds arrive then too (an optional T+0 cycle runs for a limited set of stocks). Ask *\"is the market open tomorrow?\"* for holidays.",
+        "text": "**Indian market hours:** pre-open auction from 09:00, continuous trading **09:15-15:30 IST**, then a closing auction to 15:45 that sets the official close of stocks with derivatives, and a post-close session 15:50-16:00. Most F&O contracts trade to 15:45 (contracts expiring that day stop at 15:30); currency derivatives to 17:00 and MCX commodities till late evening. Equity trades settle **T+1** - shares bought today reach your demat the next working day, and sale proceeds arrive then too (an optional T+0 cycle runs for a limited set of stocks). Ask *\"is the market open tomorrow?\"* for holidays.",
     },
     "portfolio in loss": {
         "keys": ["portfolio is down", "portfolio down", "in loss", "losing money", "my stocks are down", "portfolio in red"],

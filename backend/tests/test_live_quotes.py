@@ -132,7 +132,7 @@ def test_refresh_interval_follows_the_session(monkeypatch):
 
 
 def test_session_clock():
-    ist = lq.IST
+    ist = lq.session_clock.IST
     assert ORIGINAL_SESSION(datetime(2026, 12, 8, 9, 5, tzinfo=ist)) == "pre-open"
     assert ORIGINAL_SESSION(datetime(2026, 12, 8, 11, 0, tzinfo=ist)) == "open"
     assert ORIGINAL_SESSION(datetime(2026, 12, 8, 16, 0, tzinfo=ist)) == "closed"

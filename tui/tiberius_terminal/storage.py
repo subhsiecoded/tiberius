@@ -9,7 +9,7 @@ _RESERVED = {
     "ACTIVE", "TURNOVER", "UNUSUAL-VOLUME", "TOP-GAINERS", "TOP-LOSERS",
     "MOST-ACTIVE", "VOLUME-SPIKE",
 }
-_SYMBOL_RE = re.compile(r"^[A-Z0-9^][A-Z0-9.^=_-]{0,31}$")
+_SYMBOL_RE = re.compile(r"^[A-Z0-9^][A-Z0-9.^=&_-]{0,31}$")
 
 
 def _clean_symbols(symbols: list[str]) -> list[str]:

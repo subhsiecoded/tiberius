@@ -99,10 +99,10 @@ def compact(records) -> dict:
         symbol = str(r.get("trading_symbol") or r.get("tradingsymbol") or "").upper()
         if segment == "NSE_EQ":
             if symbol:
-                nse_eq[symbol] = {"key": key, "isin": r.get("isin"), "name": r.get("name")}
+                nse_eq[symbol] = {"key": key, "isin": r.get("isin"), "name": r.get("name"), "type": r.get("instrument_type")}
         elif segment == "BSE_EQ":
             if symbol:
-                bse_eq[symbol] = {"key": key, "isin": r.get("isin"), "name": r.get("name")}
+                bse_eq[symbol] = {"key": key, "isin": r.get("isin"), "name": r.get("name"), "type": r.get("instrument_type")}
             if r.get("isin"):
                 bse_isin[r["isin"]] = key
         else:

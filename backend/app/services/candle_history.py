@@ -5,7 +5,7 @@ import logging
 import httpx
 
 from app.config import get_settings
-from app.services import yahoo_client
+from app.services import exchange_candles, yahoo_client
 from app.services.memory_store import store
 
 logger = logging.getLogger("tiberius.market")
@@ -50,7 +50,7 @@ async def get_candle_snapshot(
             if history_range:
                 candles = await yahoo_client.get_candles(symbol, interval, history_range=history_range)
             else:
-                candles = await yahoo_client.get_candles(symbol, interval)
+                candles = await exchange_candles.get(symbol, interval) or await yahoo_client.get_candles(symbol, interval)
         except (httpx.HTTPError, httpx.TimeoutException, ValueError) as exc:
             stale = read_cached(stale_key)
             if stale is not None:

@@ -4,6 +4,7 @@ export const ROUTES = [
     { pattern: /^health$/, ttl: 5000 },
     { pattern: /^market\/quotes$/, ttl: 400 },
     { pattern: /^market\/board$/, ttl: 400 },
+    { pattern: /^market\/tape$/, ttl: 400, slow: true, cost: 1, owner: true },
     { pattern: /^market\/movers$/, ttl: 15000 },
     { pattern: /^market\/india\/screener$/, ttl: 30000, slow: true },
     { pattern: /^market\/ipos$/, ttl: 300000 },

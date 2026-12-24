@@ -12,7 +12,7 @@ from textual.widgets import ContentSwitcher, DataTable, Footer, Input
 from . import config, fmt, glossary, storage
 from .client import ApiClient, ApiError, Target
 from .commands import TiberiusCommands
-from .fmt import display_symbol, market_session
+from .fmt import display_symbol, market_session, remember_status
 from .screens.advisor import AdvisorScreen
 from .screens.compare import CompareScreen
 from .screens.desk_settings import DeskSettingsScreen, parse_amount
@@ -22,14 +22,15 @@ from .screens.login import LoginScreen
 from .screens.term import TermScreen
 from .session import AuthRequired, SiteSession
 from .storage import _clean_symbols
+from .tape import Tape
 from .tickstream import TickStream
 from .widgets.banner import Banner
 from .widgets.board import BoardView
-from .widgets.chart import ChartPanel
+from .widgets.chart import ChartBody, ChartPanel
 from .widgets.command_bar import CommandBar, looks_like_question
 from .widgets.desk import HORIZONS, DeskView
 from .widgets.learn import LearnView
-from .widgets.functions import FunctionsView, render_alerts, render_backtest, render_brief, render_company, render_compare, render_func, render_portfolio, render_top, render_trends
+from .widgets.functions import FunctionsView, render_alerts, render_backtest, render_brief, render_company, render_compare, render_func, render_portfolio, render_tape, render_top, render_trends
 from . import functions as fn
 from .widgets.side_panel import SidePanel
 from .widgets.stock import RANGES, StockView
@@ -56,7 +57,7 @@ THEMES = {"classic": make_theme("tiberius", "#e8e8e8", "#c4c4c4", "#8a8a8a", "#4
           "terminal": make_theme("tiberius-terminal", "#ffb340", "#e09a35", "#a77d3c", "#5a4520")}
 THEME = THEMES["classic"]
 FUNCTION_VERBS = {"top", "brief", "am", "morning", "trends", "trend", "nt", "cn", "comp", "bt", "backtest", "port", "portfolio", "pf",
-                  "alrt", "alert", "alerts", "func", "functions", "menu"}
+                  "alrt", "alert", "alerts", "all", "tape", "stocks", "func", "functions", "menu"}
 DESK_DEFAULTS = {"horizon": "intraday", "capital": 100000.0, "risk_pct": 1.0, "appetite": "medium", "max_positions": 5}
 
 
@@ -129,6 +130,8 @@ class TiberiusApp(App):
         self.explain = bool(self.ui.get("explain", True))
         self.model_status: dict | None = None
         self.fn_last: str = ""
+        self.tape = Tape()
+        self.tape_view: list[str] | None = None
         self.last_state: dict | None = None
 
     def compose(self) -> ComposeResult:
@@ -260,6 +263,10 @@ class TiberiusApp(App):
         if self.poller.due("board", board_every, now):
             self.poller.start("board", now)
             self.run_worker(self._poll_board(), group="board")
+        watching = self.view == "functions" and self.tape_view is not None
+        if self.poller.due("tape", (self.tape.refresh_seconds if watching else 45) if is_open else 120 if watching else 600, now):
+            self.poller.start("tape", now)
+            self.run_worker(self._poll_tape(), group="tape")
         if self.view == "terminal" and self.poller.due("chart", 15 if is_open else 90, now):
             self.poller.start("chart", now)
             self.run_worker(self._poll_chart(), group="chart")
@@ -303,6 +310,16 @@ class TiberiusApp(App):
         finally:
             self.poller.done(name)
 
+    async def _poll_tape(self) -> None:
+        async def run():
+            self.tape.apply(await self.api.tape(self.tape.since))
+            strip = self._main(TickerTape)
+            for symbol, price, pct, *_ in self.tape.movers():
+                strip.push(display_symbol(symbol), price, (pct or 0) >= 0, pct)
+            if self.tape_view is not None and self.view == "functions":
+                self._main(FunctionsView).show("ALL", self.tape_view, render_tape(self.tape, self.tape_view))
+        await self._guard("tape", run())
+
     async def _check_alerts(self) -> None:
         async def run():
             alerts = self.ui.get("alerts") or []
@@ -335,6 +352,7 @@ class TiberiusApp(App):
             self._main(Banner).view = "functions"
         code, args = parsed
         view = self._main(FunctionsView)
+        self.tape_view = args if code == "ALL" else None
         try:
             if code == "ALRT":
                 self.fn_last = "ALRT"
@@ -357,7 +375,11 @@ class TiberiusApp(App):
                 view.show(code, [], render_func())
             else:
                 view.loading(code, args)
-                if code == "TOP":
+                if code == "ALL":
+                    if not self.tape.rows:
+                        self.tape.apply(await self.api.tape(0))
+                    view.show(code, args, render_tape(self.tape, args))
+                elif code == "TOP":
                     view.show(code, args, render_top(await self.api.news_top(int(args[0].rstrip("hH")) if args and args[0].rstrip("hH").isdigit() else 24)))
                 elif code == "TRENDS":
                     view.show(code, args, render_trends(await self.api.news_trends(int(args[0].rstrip("hH")) if args and args[0].rstrip("hH").isdigit() else 24)))
@@ -644,6 +666,8 @@ class TiberiusApp(App):
         indicators = await self.api.get_indicators(self.selected, self.interval)
         chart = self._main(ChartPanel)
         chart.set_data(self.selected, candles, self.interval)
+        if self.selected in self.quotes:
+            self._main(ChartBody).push(self.quotes[self.selected])
         chart.set_indicators(indicators)
         self._main(SidePanel).refresh_if_topbook(self.selected, self.quotes.get(self.selected))
 
@@ -663,6 +687,7 @@ class TiberiusApp(App):
             self.last_board_push = time.time()
         self._main(BoardView).set_board(board)
         status = board.get("market_status") or {}
+        remember_status(status)
         if status.get("label"):
             self._main(Banner).market_label = f"Market {status['label'].lower()}" if not status["label"].lower().startswith("market") else status["label"]
         tape = self._main(TickerTape)
@@ -691,6 +716,7 @@ class TiberiusApp(App):
                 self._main(WatchlistPanel).update_quote(symbol, f"{ltp:,.2f}", chg)
                 self._main(TickerTape).push(display_symbol(symbol), ltp, (change_pct or 0) >= 0, change_pct)
         if symbol == self.selected:
+            self._main(ChartBody).push(merged)
             self._main(SidePanel).refresh_if_topbook(symbol, merged)
         if symbol == self.stock_symbol:
             self._main(StockView).set_quote(symbol, merged)
